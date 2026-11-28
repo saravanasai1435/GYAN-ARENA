@@ -1,0 +1,6 @@
+{
+  "name": "Gyan Arena",
+  "description": "Institute-managed AI learning platform with student onboarding, study-material quiz generation, live battle rooms, batch assignments, and deep performance analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

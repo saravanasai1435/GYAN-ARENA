@@ -1,0 +1,94 @@
+const SAFE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+
+const PROFANITY_LIST = [
+  'fuck', 'shit', 'bitch', 'asshole', 'bastard', 'damn', 'cunt', 'dick', 'slut', 'whore',
+];
+
+export function generateStudentId(instCode: string, year: number, sequenceNumber: number): string {
+  const cleanCode = instCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'INST';
+  const paddedSeq = String(Math.max(1, sequenceNumber)).padStart(4, '0');
+  return `${cleanCode}-${year}-${paddedSeq}`;
+}
+
+export function generateSafePassword(length = 10): string {
+  let result = '';
+  const cryptoObj = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined;
+  for (let i = 0; i < length; i++) {
+    if (cryptoObj && typeof cryptoObj.getRandomValues === 'function') {
+      const arr = new Uint32Array(1);
+      cryptoObj.getRandomValues(arr);
+      result += SAFE_CHARSET[arr[0] % SAFE_CHARSET.length];
+    } else {
+      result += SAFE_CHARSET[Math.floor(Math.random() * SAFE_CHARSET.length)];
+    }
+  }
+  return result;
+}
+
+export function studentIdToSyntheticEmail(studentId: string): string {
+  const normalized = studentId.trim().toLowerCase().replace(/[^a-z0-9\-]/g, '');
+  return `${normalized}@students.quizforge.local`;
+}
+
+export function generateShareCode(length = 6): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+export function validateDisplayName(name: string): { valid: boolean; reason?: string } {
+  const trimmed = name.trim();
+  if (trimmed.length < 2) {
+    return { valid: false, reason: 'Display name must be at least 2 characters.' };
+  }
+  if (trimmed.length > 30) {
+    return { valid: false, reason: 'Display name cannot exceed 30 characters.' };
+  }
+  const lower = trimmed.toLowerCase();
+  for (const word of PROFANITY_LIST) {
+    if (lower.includes(word)) {
+      return { valid: false, reason: 'Please choose an appropriate display name.' };
+    }
+  }
+  return { valid: true };
+}
+
+export function getPasswordStrength(
+  password: string,
+  defaultPassword?: string
+): { score: number; label: 'Weak' | 'Fair' | 'Good' | 'Strong'; valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (password.length < 8) {
+    errors.push('Must be at least 8 characters');
+  }
+  if (defaultPassword && password === defaultPassword) {
+    errors.push('New password must differ from the default password');
+  }
+  let score = 0;
+  if (password.length >= 8) score += 1;
+  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
+  if (/[0-9]/.test(password)) score += 1;
+  if (/[^A-Za-z0-9]/.test(password) || password.length >= 12) score += 1;
+
+  const labels: Array<'Weak' | 'Fair' | 'Good' | 'Strong'> = ['Weak', 'Weak', 'Fair', 'Good', 'Strong'];
+  return {
+    score,
+    label: labels[Math.min(4, score)],
+    valid: errors.length === 0,
+    errors,
+  };
+}
+
+export function canChangeDisplayName(lastChangedIso?: string, nowMs = Date.now()): { allowed: boolean; daysLeft: number } {
+  if (!lastChangedIso) return { allowed: true, daysLeft: 0 };
+  const lastMs = Date.parse(lastChangedIso);
+  if (Number.isNaN(lastMs)) return { allowed: true, daysLeft: 0 };
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+  const elapsed = nowMs - lastMs;
+  if (elapsed >= sevenDaysMs) return { allowed: true, daysLeft: 0 };
+  const daysLeft = Math.ceil((sevenDaysMs - elapsed) / (24 * 60 * 60 * 1000));
+  return { allowed: false, daysLeft };
+}

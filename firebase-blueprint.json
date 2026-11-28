@@ -1,0 +1,406 @@
+{
+  "entities": {
+    "Institute": {
+      "title": "Institute",
+      "description": "Multi-tenant institute configuration, branding, and policy settings.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 16, "pattern": "^[A-Z0-9]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "primaryColor": { "type": "string", "maxLength": 24 },
+        "accentColor": { "type": "string", "maxLength": 24 },
+        "logoUrl": { "type": "string", "maxLength": 512 },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dailyAiLimitPerStudent": { "type": "integer" },
+        "allowedFileTypes": { "type": "array" },
+        "minPasswordLength": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "adminUid", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Institute-scoped account for Institute Admin, Teacher, or Student.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["admin", "teacher", "student"] },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 40 },
+        "rollNo": { "type": "string", "maxLength": 32 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "displayName": { "type": "string", "maxLength": 30 },
+        "avatarColor": { "type": "string", "maxLength": 32 },
+        "preferredLanguage": { "type": "string", "maxLength": 24 },
+        "onboardingComplete": { "type": "boolean" },
+        "disabled": { "type": "boolean" },
+        "batchIds": { "type": "array" },
+        "xp": { "type": "integer" },
+        "streak": { "type": "integer" },
+        "badges": { "type": "array" },
+        "lastDisplayNameChangeAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "instituteId", "fullName", "onboardingComplete", "disabled", "xp", "streak", "createdAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII (email, phone) accessible only to the user and institute admin/teachers.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["uid", "instituteId"]
+    },
+    "Batch": {
+      "title": "Batch",
+      "description": "Academic cohort with subjects, chapters, assigned teachers, and students.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "subjects": { "type": "array" },
+        "chapters": { "type": "array" },
+        "teacherIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "name", "subjects", "chapters", "teacherIds", "createdAt"]
+    },
+    "Quiz": {
+      "title": "Quiz",
+      "description": "Generated or teacher-authored quiz with tagged questions and visibility.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "visibility": { "type": "string", "enum": ["private", "public_link", "batch", "students"] },
+        "shareCode": { "type": "string", "maxLength": 12 },
+        "docId": { "type": "string", "maxLength": 64 },
+        "topicIds": { "type": "array" },
+        "params": { "type": "object" },
+        "questions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "ownerId", "title", "visibility", "params", "questions", "createdAt"]
+    },
+    "Attempt": {
+      "title": "Attempt",
+      "description": "Full recorded quiz attempt with parameters and per-question analytics tags.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "source": { "type": "string", "enum": ["self", "assignment", "battle", "shared", "doc_topic"] },
+        "mode": { "type": "string", "enum": ["exam", "practice", "battle"] },
+        "docId": { "type": "string", "maxLength": 64 },
+        "docTitle": { "type": "string", "maxLength": 160 },
+        "topicIds": { "type": "array" },
+        "topicTitles": { "type": "array" },
+        "params": { "type": "object" },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "timeTakenSec": { "type": "integer" },
+        "answers": { "type": "array" },
+        "activities": { "type": "array" },
+        "activitySummary": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "userId", "quizId", "source", "params", "score", "accuracy", "timeTakenSec", "answers", "createdAt"]
+    },
+    "ChapterStat": {
+      "title": "ChapterStat",
+      "description": "Precomputed per-student chapter accuracy stats.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "chapter": { "type": "string", "maxLength": 120 },
+        "attempted": { "type": "integer" },
+        "correct": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "userId", "subject", "chapter", "attempted", "correct", "updatedAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Teacher/Admin assigned test targeting specific batches.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "instructions": { "type": "string", "maxLength": 2000 },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "docId": { "type": "string", "maxLength": 64 },
+        "topicIds": { "type": "array" },
+        "topicTitles": { "type": "array" },
+        "batchIds": { "type": "array" },
+        "startAt": { "type": "string", "format": "date-time" },
+        "dueAt": { "type": "string", "format": "date-time" },
+        "timeLimitMin": { "type": "integer" },
+        "attemptsAllowed": { "type": "integer" },
+        "shuffleQuestions": { "type": "boolean" },
+        "shuffleOptions": { "type": "boolean" },
+        "resultsVisibleMode": { "type": "string", "enum": ["immediate", "after_due"] },
+        "maxViolations": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "createdBy", "title", "quizId", "batchIds", "dueAt", "createdAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Student assignment submission with anti-cheat metrics and manual grading status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "assignmentId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "score": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "timeTakenSec": { "type": "integer" },
+        "status": { "type": "string", "enum": ["submitted", "late", "graded", "retry_granted"] },
+        "violations": { "type": "integer" },
+        "answers": { "type": "array" },
+        "activities": { "type": "array" },
+        "activitySummary": { "type": "object" },
+        "submittedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "assignmentId", "userId", "status", "violations", "submittedAt"]
+    },
+    "BattleRoom": {
+      "title": "BattleRoom",
+      "description": "Real-time multiplayer battle room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "code": { "type": "string", "minLength": 6, "maxLength": 6 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "maxPlayers": { "type": "integer" },
+        "isClassBattle": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["lobby", "active", "finished"] },
+        "currentQuestionIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "instituteId", "hostId", "quizId", "maxPlayers", "status", "createdAt"]
+    },
+    "BattlePlayer": {
+      "title": "BattlePlayer",
+      "description": "Player state inside a battle room.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "avatarColor": { "type": "string", "maxLength": 32 },
+        "score": { "type": "integer" },
+        "connected": { "type": "boolean" }
+      },
+      "required": ["userId", "displayName", "score", "connected"]
+    },
+    "QuizShare": {
+      "title": "QuizShare",
+      "description": "Shareable quiz metadata and aggregate attempt statistics.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "quizId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "code": { "type": "string", "minLength": 6, "maxLength": 6 },
+        "visibility": { "type": "string", "enum": ["public_link", "batch", "students"] },
+        "attemptCount": { "type": "integer" },
+        "avgScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "quizId", "ownerId", "code", "visibility", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Batch or institute-wide announcement posted by admin/teacher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "batchId": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "authorId", "title", "body", "createdAt"]
+    },
+    "QuestionBankItem": {
+      "title": "QuestionBankItem",
+      "description": "Reusable tagged question saved by teachers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "chapter": { "type": "string", "maxLength": 120 },
+        "difficulty": { "type": "string", "enum": ["Easy", "Medium", "Hard"] },
+        "question": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "authorId", "subject", "chapter", "difficulty", "question", "createdAt"]
+    },
+    "Flashcard": {
+      "title": "Flashcard",
+      "description": "Leitner spaced-repetition flashcard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "chapter": { "type": "string", "maxLength": 120 },
+        "front": { "type": "string", "maxLength": 600 },
+        "back": { "type": "string", "maxLength": 1200 },
+        "box": { "type": "integer" },
+        "nextReviewAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "userId", "front", "back", "box", "nextReviewAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative audit trail.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "actorId", "action", "summary", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app user notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "userId", "title", "message", "read", "createdAt"]
+    },
+    "StudyDoc": {
+      "title": "StudyDoc",
+      "description": "Teacher or institute uploaded study document parsed by AI into topic-wise units.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploadedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "fileType": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "chapter": { "type": "string", "maxLength": 120 },
+        "batchIds": { "type": "array" },
+        "published": { "type": "boolean" },
+        "topics": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "instituteId", "uploadedBy", "title", "fileName", "subject", "chapter", "batchIds", "published", "topics", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/institutes/{instituteId}": {
+      "schema": { "$ref": "#/entities/Institute" },
+      "description": "Institute tenant document."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Isolated user PII (email, phone)."
+    },
+    "/batches/{batchId}": {
+      "schema": { "$ref": "#/entities/Batch" },
+      "description": "Academic batch configuration."
+    },
+    "/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/Quiz" },
+      "description": "AI-generated or teacher-authored quiz."
+    },
+    "/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/Attempt" },
+      "description": "Quiz attempt records."
+    },
+    "/chapterStats/{statId}": {
+      "schema": { "$ref": "#/entities/ChapterStat" },
+      "description": "Precomputed chapter-wise student stats."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Batch-targeted assignments."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Student assignment submissions."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/BattleRoom" },
+      "description": "Live battle room state."
+    },
+    "/rooms/{roomId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/BattlePlayer" },
+      "description": "Battle room player scores and presence."
+    },
+    "/shares/{shareId}": {
+      "schema": { "$ref": "#/entities/QuizShare" },
+      "description": "Shareable quiz links and summary metrics."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Institute/batch announcements."
+    },
+    "/questionBank/{questionId}": {
+      "schema": { "$ref": "#/entities/QuestionBankItem" },
+      "description": "Teacher-curated question bank."
+    },
+    "/flashcards/{cardId}": {
+      "schema": { "$ref": "#/entities/Flashcard" },
+      "description": "Student Leitner flashcards."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Admin audit logs."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Per-user notifications."
+    },
+    "/studyDocs/{docId}": {
+      "schema": { "$ref": "#/entities/StudyDoc" },
+      "description": "Teacher-uploaded documents organized topic-wise by AI for student practice and assignments."
+    }
+  }
+}

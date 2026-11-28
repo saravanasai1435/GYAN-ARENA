@@ -1,0 +1,728 @@
+import React, { useMemo, useState } from 'react';
+import { Clock, Download, Plus, Sparkles } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import type { Assignment, Quiz, Submission } from '../types';
+import { downloadCsvFile, exportRowsToCsv } from '../utils/csvAndExport';
+import { buildTopicsSourceContent, getAccessibleStudyDocs } from '../utils/docTopics';
+import { computeStageBreakdown, summarizeQuizActivities } from '../utils/quizScoring';
+
+interface AssignmentsViewProps {
+  onStartAssignment: (quiz: Quiz, assignment: Assignment) => void;
+}
+
+export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignment }) => {
+  const {
+    currentUser,
+    institute,
+    users,
+    batches,
+    quizzes,
+    assignments,
+    submissions,
+    studyDocs,
+    saveQuiz,
+    createAssignment,
+    updateSubmission,
+    addToast,
+  } = useApp();
+
+  const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'teacher';
+  const [studentFilter, setStudentFilter] = useState<'pending' | 'submitted' | 'overdue'>('pending');
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>(assignments[0]?.id || '');
+
+  const staffDocs = useMemo(
+    () =>
+      getAccessibleStudyDocs(
+        studyDocs,
+        currentUser?.role || 'teacher',
+        currentUser?.batchIds || []
+      ),
+    [studyDocs, currentUser]
+  );
+
+  // Create Assignment Form State
+  const [showCreate, setShowCreate] = useState(false);
+  const [assignSourceMode, setAssignSourceMode] = useState<'quiz' | 'doc_topic'>('quiz');
+  const [title, setTitle] = useState('');
+  const [instructions, setInstructions] = useState('');
+  const [quizId, setQuizId] = useState(quizzes[0]?.id || '');
+  const [assignDocId, setAssignDocId] = useState(staffDocs[0]?.id || '');
+  const [assignDocTopicIds, setAssignDocTopicIds] = useState<string[]>(
+    staffDocs[0]?.topics[0]?.id ? [staffDocs[0].topics[0].id] : []
+  );
+  const [assignDocQCount, setAssignDocQCount] = useState(5);
+  const [creatingFromDoc, setCreatingFromDoc] = useState(false);
+  const [targetBatchIds, setTargetBatchIds] = useState<string[]>(batches[0]?.id ? [batches[0].id] : []);
+  const [dueAt, setDueAt] = useState(new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16));
+  const [timeLimitMin, setTimeLimitMin] = useState(20);
+  const [attemptsAllowed, setAttemptsAllowed] = useState(1);
+  const [shuffleQuestions, setShuffleQuestions] = useState(true);
+  const [resultsMode, setResultsMode] = useState<'immediate' | 'after_due'>('immediate');
+  const [maxViolations, setMaxViolations] = useState(3);
+
+  // Manual & AI grading state
+  const [gradingSubmission, setGradingSubmission] = useState<Submission | null>(null);
+  const [aiGradeSuggestion, setAiGradeSuggestion] = useState<{
+    suggestedCorrect: boolean;
+    suggestedScoreRatio: number;
+    feedback: string;
+  } | null>(null);
+
+  const selectedAssignDoc = staffDocs.find((d) => d.id === assignDocId) || staffDocs[0] || null;
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || targetBatchIds.length === 0) {
+      addToast('error', 'Select at least one target batch.');
+      return;
+    }
+
+    let resolvedQuizId = quizId;
+    let docId: string | undefined;
+    let topicIds: string[] | undefined;
+    let topicTitles: string[] | undefined;
+
+    if (assignSourceMode === 'doc_topic') {
+      if (!selectedAssignDoc) {
+        addToast('error', 'Upload a study document with topics first.');
+        return;
+      }
+      const chosenIds =
+        assignDocTopicIds.length > 0
+          ? assignDocTopicIds
+          : selectedAssignDoc.topics.map((t) => t.id);
+      const { selectedTopics, combinedTopicLabel, combinedSourceText } =
+        buildTopicsSourceContent(selectedAssignDoc, chosenIds);
+
+      setCreatingFromDoc(true);
+      try {
+        const params: Quiz['params'] = {
+          numQuestions: Math.max(5, Math.min(30, assignDocQCount)),
+          difficulty: 'Mixed',
+          questionTypes: ['MCQ', 'True/False'],
+          subject: selectedAssignDoc.subject,
+          chapter: selectedAssignDoc.chapter,
+          topic: combinedTopicLabel,
+          bloomLevel: 'Understand',
+          timerMode: 'total',
+          timerSeconds: timeLimitMin * 60,
+          negativeMarking: false,
+          negativeValue: 0,
+          language: 'English',
+        };
+        const resp = await fetch('/api/ai/generate-quiz', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.uid,
+            isAssignedTopicQuiz: true,
+            params,
+            sourceText: combinedSourceText,
+          }),
+        });
+        const json = await resp.json();
+        if (!resp.ok) {
+          addToast('error', json.error || 'Could not generate quiz from document topics.');
+          setCreatingFromDoc(false);
+          return;
+        }
+        resolvedQuizId = `quiz_docassign_${Date.now()}`;
+        docId = selectedAssignDoc.id;
+        topicIds = selectedTopics.map((t) => t.id);
+        topicTitles = selectedTopics.map((t) => t.title);
+        await saveQuiz({
+          id: resolvedQuizId,
+          instituteId: institute.id,
+          instituteAdminUid: institute.adminUid,
+          ownerId: currentUser.uid,
+          title: title.trim() || `${selectedAssignDoc.subject}: ${combinedTopicLabel}`,
+          visibility: 'batch',
+          allowedBatchIds: targetBatchIds,
+          docId,
+          topicIds,
+          params,
+          questions: json.questions,
+          createdAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        addToast('error', err instanceof Error ? err.message : 'Network error.');
+        setCreatingFromDoc(false);
+        return;
+      }
+      setCreatingFromDoc(false);
+    } else if (!quizId) {
+      addToast('error', 'Select a quiz and at least one batch.');
+      return;
+    }
+
+    const newAssign: Assignment = {
+      id: `assign_${Date.now()}`,
+      instituteId: institute.id,
+      instituteAdminUid: institute.adminUid,
+      createdBy: currentUser.uid,
+      title: title.trim(),
+      instructions: instructions.trim(),
+      quizId: resolvedQuizId,
+      ...(docId ? { docId } : {}),
+      ...(topicIds ? { topicIds } : {}),
+      ...(topicTitles ? { topicTitles } : {}),
+      batchIds: targetBatchIds,
+      startAt: new Date().toISOString(),
+      dueAt: new Date(dueAt).toISOString(),
+      timeLimitMin,
+      attemptsAllowed,
+      shuffleQuestions,
+      shuffleOptions: true,
+      resultsVisibleMode: resultsMode,
+      maxViolations,
+      createdAt: new Date().toISOString(),
+    };
+    await createAssignment(newAssign);
+    setSelectedAssignmentId(newAssign.id);
+    setTitle('');
+    setInstructions('');
+    setShowCreate(false);
+    addToast('success', 'Assignment published and batch notifications dispatched.');
+  };
+
+  // Student View
+  const myAssignments = useMemo(() => {
+    if (!currentUser) return [];
+    return assignments.filter((a) => a.batchIds.some((bid) => currentUser.batchIds.includes(bid)));
+  }, [assignments, currentUser]);
+
+  if (!isStaff && currentUser) {
+    const categorized = myAssignments.filter((a) => {
+      const sub = submissions.find((s) => s.assignmentId === a.id && s.userId === currentUser.uid);
+      const isSubmitted = sub && sub.status !== 'retry_granted';
+      const isOverdue = !isSubmitted && Date.now() > Date.parse(sub?.extendedDueAt || a.dueAt);
+      if (studentFilter === 'submitted') return Boolean(isSubmitted);
+      if (studentFilter === 'overdue') return isOverdue;
+      return !isSubmitted && !isOverdue;
+    });
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="font-display text-2xl font-bold">My Assignments</h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Complete batch tests before deadlines. Focus switches are logged during exam mode.
+            </p>
+          </div>
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+            {(['pending', 'submitted', 'overdue'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setStudentFilter(tab)}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors ${
+                  studentFilter === tab
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {categorized.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-500">
+            No {studentFilter} assignments right now.
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-4">
+            {categorized.map((a) => {
+              const quiz = quizzes.find((q) => q.id === a.quizId);
+              const sub = submissions.find((s) => s.assignmentId === a.id && s.userId === currentUser.uid);
+              return (
+                <div key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+                  <div className="space-y-1">
+                    <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5" />
+                      Due {new Date(sub?.extendedDueAt || a.dueAt).toLocaleString()} · {a.timeLimitMin} min
+                    </p>
+                    <h2 className="font-display text-lg font-bold">{a.title}</h2>
+                    {a.topicTitles && a.topicTitles.length > 0 && (
+                      <p className="text-[11px] font-medium text-blue-800 dark:text-blue-400">
+                        Topics: {a.topicTitles.join(' · ')}
+                      </p>
+                    )}
+                    <p className="text-xs text-slate-600 dark:text-slate-400">{a.instructions}</p>
+                  </div>
+                  {sub && sub.status !== 'retry_granted' ? (
+                    <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs flex items-center justify-between">
+                      <span>Status: <strong className="capitalize">{sub.status}</strong></span>
+                      <span className="font-mono font-bold">
+                        {a.resultsVisibleMode === 'after_due' && Date.now() < Date.parse(a.dueAt)
+                          ? 'Score locked until due date'
+                          : `${sub.score}/${sub.maxScore} (${sub.accuracy}%)`}
+                      </span>
+                    </div>
+                  ) : (
+                    quiz && (
+                      <button
+                        type="button"
+                        onClick={() => onStartAssignment(quiz, a)}
+                        className="px-4 py-2 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900"
+                      >
+                        Start Monitored Assignment
+                      </button>
+                    )
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Staff View
+  const activeAssignment = assignments.find((a) => a.id === selectedAssignmentId) || assignments[0];
+  const activeSubs = activeAssignment
+    ? submissions.filter((s) => s.assignmentId === activeAssignment.id)
+    : [];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold">Batch Assignments & Grading</h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Schedule monitored quizzes, inspect anti-cheat violation logs, grant retries, and grade short answers.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreate((s) => !s)}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-800 text-white text-xs sm:text-sm font-semibold hover:bg-blue-900"
+        >
+          <Plus className="w-4 h-4" />
+          {showCreate ? 'Close Form' : 'New Assignment'}
+        </button>
+      </div>
+
+      {showCreate && (
+        <form onSubmit={handleCreate} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+          <h2 className="font-display text-base font-semibold">Create Assignment</h2>
+          <div className="flex items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setAssignSourceMode('quiz')}
+              className={`px-3 py-1.5 rounded-lg border font-medium ${
+                assignSourceMode === 'quiz'
+                  ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200'
+                  : 'border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              From Existing Quiz
+            </button>
+            <button
+              type="button"
+              onClick={() => setAssignSourceMode('doc_topic')}
+              className={`px-3 py-1.5 rounded-lg border font-medium ${
+                assignSourceMode === 'doc_topic'
+                  ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200'
+                  : 'border-slate-200 dark:border-slate-700'
+              }`}
+            >
+              From Pre-Ready Doc Topics
+            </button>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="as-title" className="block text-xs font-medium mb-1">Assignment Title</label>
+              <input id="as-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} required className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm" />
+            </div>
+            {assignSourceMode === 'quiz' ? (
+              <div>
+                <label htmlFor="as-quiz" className="block text-xs font-medium mb-1">Attach Quiz</label>
+                <select id="as-quiz" value={quizId} onChange={(e) => setQuizId(e.target.value)} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                  {quizzes.map((q) => <option key={q.id} value={q.id}>{q.title} ({q.questions.length} Qs)</option>)}
+                </select>
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label htmlFor="as-doc" className="block text-xs font-medium mb-1">Teacher Document</label>
+                  <select
+                    id="as-doc"
+                    value={selectedAssignDoc?.id || ''}
+                    onChange={(e) => {
+                      const nextDoc = staffDocs.find((d) => d.id === e.target.value);
+                      setAssignDocId(e.target.value);
+                      setAssignDocTopicIds(nextDoc?.topics[0]?.id ? [nextDoc.topics[0].id] : []);
+                    }}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                  >
+                    {staffDocs.map((d) => (
+                      <option key={d.id} value={d.id}>{d.title}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="as-doc-qs" className="block text-xs font-medium mb-1">Questions</label>
+                  <input
+                    id="as-doc-qs"
+                    type="number"
+                    min={5}
+                    max={30}
+                    value={assignDocQCount}
+                    onChange={(e) => setAssignDocQCount(Number(e.target.value))}
+                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+          {assignSourceMode === 'doc_topic' && selectedAssignDoc && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 space-y-2">
+              <p className="text-xs font-medium">Select Pre-Ready Topics from {selectedAssignDoc.title}:</p>
+              <div className="flex flex-wrap gap-2">
+                {selectedAssignDoc.topics.map((tp) => {
+                  const checked = assignDocTopicIds.includes(tp.id);
+                  return (
+                    <button
+                      key={tp.id}
+                      type="button"
+                      onClick={() =>
+                        setAssignDocTopicIds((prev) =>
+                          checked ? prev.filter((id) => id !== tp.id) : [...prev, tp.id]
+                        )
+                      }
+                      className={`px-3 py-1 rounded border text-xs ${
+                        checked
+                          ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200 font-medium'
+                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
+                      }`}
+                    >
+                      #{tp.order} {tp.title}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <div>
+            <label htmlFor="as-inst" className="block text-xs font-medium mb-1">Instructions</label>
+            <textarea id="as-inst" rows={2} value={instructions} onChange={(e) => setInstructions(e.target.value)} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-xs" />
+          </div>
+          <div className="grid sm:grid-cols-4 gap-3">
+            <div>
+              <label htmlFor="as-due" className="block text-xs font-medium mb-1">Due Date</label>
+              <input id="as-due" type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs" />
+            </div>
+            <div>
+              <label htmlFor="as-time" className="block text-xs font-medium mb-1">Time Limit (min)</label>
+              <input id="as-time" type="number" min={5} max={180} value={timeLimitMin} onChange={(e) => setTimeLimitMin(Number(e.target.value))} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono" />
+            </div>
+            <div>
+              <label htmlFor="as-vis" className="block text-xs font-medium mb-1">Results Visibility</label>
+              <select id="as-vis" value={resultsMode} onChange={(e) => setResultsMode(e.target.value as 'immediate' | 'after_due')} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+                <option value="immediate">Immediate</option>
+                <option value="after_due">After Due Date</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="as-viol" className="block text-xs font-medium mb-1">Max Tab Violations</label>
+              <input id="as-viol" type="number" min={1} max={10} value={maxViolations} onChange={(e) => setMaxViolations(Number(e.target.value))} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono" />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-xs">
+            <label className="inline-flex items-center gap-2">
+              <input type="checkbox" checked={shuffleQuestions} onChange={(e) => setShuffleQuestions(e.target.checked)} />
+              Shuffle questions
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {batches.map((b) => {
+                const active = targetBatchIds.includes(b.id);
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() =>
+                      setTargetBatchIds((prev) =>
+                        active ? prev.filter((id) => id !== b.id) : [...prev, b.id]
+                      )
+                    }
+                    className={`px-3 py-1 rounded border text-xs ${
+                      active ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200' : 'border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {b.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <button type="submit" disabled={creatingFromDoc} className="px-5 py-2.5 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900 disabled:opacity-60">
+            {creatingFromDoc ? 'Generating Topic Quiz & Publishing...' : 'Publish Assignment'}
+          </button>
+        </form>
+      )}
+
+      {/* Assignment Selector & Submissions */}
+      <div className="grid lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-4 space-y-2">
+          {assignments.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setSelectedAssignmentId(a.id)}
+              className={`w-full text-left rounded-xl border p-4 transition-colors ${
+                activeAssignment?.id === a.id
+                  ? 'border-blue-800 bg-blue-50/50 dark:bg-blue-950/20'
+                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+              }`}
+            >
+              <p className="font-semibold text-sm">{a.title}</p>
+              {a.topicTitles && a.topicTitles.length > 0 && (
+                <p className="text-[11px] text-blue-800 dark:text-blue-400 mt-0.5 truncate">
+                  Topics: {a.topicTitles.join(', ')}
+                </p>
+              )}
+              <p className="text-xs text-slate-500 mt-1">
+                Due {new Date(a.dueAt).toLocaleDateString()} · {submissions.filter((s) => s.assignmentId === a.id).length} submissions
+              </p>
+            </button>
+          ))}
+        </div>
+
+        <div className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+          {activeAssignment ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-lg font-bold">{activeAssignment.title}</h2>
+                  {activeAssignment.topicTitles && activeAssignment.topicTitles.length > 0 && (
+                    <p className="text-xs text-blue-800 dark:text-blue-400">
+                      Document Topics: {activeAssignment.topicTitles.join(' · ')}
+                    </p>
+                  )}
+                  <p className="text-xs text-slate-500">
+                    Class avg:{' '}
+                    <span className="font-mono font-semibold">
+                      {activeSubs.length
+                        ? `${Math.round(activeSubs.reduce((s, x) => s + x.accuracy, 0) / activeSubs.length)}%`
+                        : '—'}
+                    </span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const csv = exportRowsToCsv(
+                      ['Student', 'Score', 'Accuracy %', 'Time (s)', 'Violations', 'Tab Switches', 'Window Focus Loss', 'Fullscreen Exits', 'Copy Attempts', 'Total Activity Flags', 'Status'],
+                      activeSubs.map((s) => {
+                        const act = s.activitySummary || summarizeQuizActivities(s.activities || []);
+                        return [
+                          users.find((u) => u.uid === s.userId)?.fullName || s.userId,
+                          `${s.score}/${s.maxScore}`,
+                          s.accuracy,
+                          s.timeTakenSec,
+                          s.violations,
+                          act.tabSwitches,
+                          act.windowBlurs,
+                          act.fullscreenExits,
+                          act.copyAttempts,
+                          act.totalFlaggedEvents,
+                          s.status,
+                        ];
+                      })
+                    );
+                    downloadCsvFile(`assignment-${activeAssignment.id}.csv`, csv);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
+                >
+                  <Download className="w-3.5 h-3.5" /> Export CSV
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                      <th className="py-2 pr-3">Student</th>
+                      <th className="py-2 pr-3">Score</th>
+                      <th className="py-2 pr-3">Noticed Activity</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {activeSubs.map((sub) => {
+                      const stu = users.find((u) => u.uid === sub.userId);
+                      const actSummary =
+                        sub.activitySummary || summarizeQuizActivities(sub.activities || []);
+                      const totalNotice = Math.max(sub.violations, actSummary.totalFlaggedEvents);
+                      return (
+                        <tr key={sub.id}>
+                          <td className="py-2.5 pr-3 font-medium">{stu?.fullName || sub.userId}</td>
+                          <td className="py-2.5 pr-3 font-mono tabular-nums">{sub.score}/{sub.maxScore} ({sub.accuracy}%)</td>
+                          <td className="py-2.5 pr-3">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
+                                totalNotice > 0
+                                  ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200'
+                                  : 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300'
+                              }`}
+                            >
+                              {totalNotice} noticed
+                            </span>
+                          </td>
+                          <td className="py-2.5 pr-3 capitalize">
+                            <span className={sub.status === 'late' ? 'text-amber-700 font-semibold' : ''}>{sub.status}</span>
+                          </td>
+                          <td className="py-2.5 text-right space-x-2 whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setGradingSubmission(sub);
+                                setAiGradeSuggestion(null);
+                              }}
+                              className="text-blue-800 dark:text-blue-400 hover:underline font-medium"
+                            >
+                              Inspect & Grade
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await updateSubmission(sub.id, {
+                                  status: 'retry_granted',
+                                  extendedDueAt: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
+                                });
+                                addToast('success', 'Granted retry and 48h deadline extension.');
+                              }}
+                              className="text-slate-600 dark:text-slate-300 hover:underline"
+                            >
+                              Grant Retry (+48h)
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {gradingSubmission && (
+                <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/40 dark:bg-blue-950/20 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold">
+                      Inspection & Grading — {users.find((u) => u.uid === gradingSubmission.userId)?.fullName}
+                    </h3>
+                    <button type="button" onClick={() => setGradingSubmission(null)} className="text-xs text-slate-500">Close</button>
+                  </div>
+                  {(() => {
+                    const actSummary =
+                      gradingSubmission.activitySummary ||
+                      summarizeQuizActivities(gradingSubmission.activities || []);
+                    const stageBreakdown = computeStageBreakdown(gradingSubmission.answers);
+                    return (
+                      <div className="grid md:grid-cols-2 gap-3 text-xs">
+                        <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 space-y-1">
+                          <p className="font-semibold">Stage Breakdown</p>
+                          <div className="grid grid-cols-3 gap-2 text-[11px]">
+                            {stageBreakdown.map((sb) => (
+                              <div key={sb.stage}>
+                                <p className="text-slate-500">{sb.stage}</p>
+                                <p className="font-mono font-bold">
+                                  {sb.attempted > 0 ? `${sb.correct}/${sb.attempted} (${sb.accuracy}%)` : '—'}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 space-y-1">
+                          <p className="font-semibold">Noticed Quiz Activities</p>
+                          <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                            Tab switches: {actSummary.tabSwitches} · Focus loss: {actSummary.windowBlurs} · Fullscreen exits: {actSummary.fullscreenExits} · Copy: {actSummary.copyAttempts}
+                          </p>
+                          {gradingSubmission.activities && gradingSubmission.activities.length > 0 ? (
+                            <ul className="space-y-0.5 text-[11px] text-amber-800 dark:text-amber-300 max-h-24 overflow-y-auto">
+                              {gradingSubmission.activities.map((ev) => (
+                                <li key={ev.id}>
+                                  {new Date(ev.timestamp).toLocaleTimeString()} — {ev.label}
+                                  {ev.questionIndex ? ` (Q${ev.questionIndex})` : ''}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-[11px] text-emerald-700 dark:text-emerald-400">No unusual activity noticed.</p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  {gradingSubmission.answers.map((ans, idx) => (
+                    <div key={ans.questionId} className="rounded-lg bg-white dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800 text-xs space-y-2">
+                      <p className="font-medium">
+                        Q{idx + 1}{ans.stage ? ` [${ans.stage}]` : ''}: {ans.questionText || ans.topic}
+                      </p>
+                      <p><span className="text-slate-500">Student:</span> {ans.selectedAnswer || 'No response'}</p>
+                      <p><span className="text-slate-500">Reference:</span> {ans.correctAnswer}</p>
+                      {ans.type === 'Short answer' && (
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const resp = await fetch('/api/ai/grade-short-answer', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  question: ans.questionText || '',
+                                  referenceAnswer: ans.correctAnswer || '',
+                                  studentAnswer: ans.selectedAnswer || '',
+                                }),
+                              });
+                              const json = await resp.json();
+                              setAiGradeSuggestion(json);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-800 text-white text-[11px] font-medium"
+                          >
+                            <Sparkles className="w-3 h-3" /> Suggest AI Grade
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const nextScore = Math.min(gradingSubmission.maxScore, gradingSubmission.score + 1);
+                              const nextAcc = Math.round((nextScore / Math.max(1, gradingSubmission.maxScore)) * 100);
+                              await updateSubmission(gradingSubmission.id, {
+                                score: nextScore,
+                                accuracy: nextAcc,
+                                status: 'graded',
+                              });
+                              addToast('success', 'Approved +1 point and marked submission graded.');
+                              setGradingSubmission(null);
+                            }}
+                            className="px-2.5 py-1 rounded border border-emerald-600 text-emerald-700 text-[11px] font-medium"
+                          >
+                            Approve Full Credit
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  {aiGradeSuggestion && (
+                    <div className="rounded-lg bg-white dark:bg-slate-900 p-3 border border-blue-300 text-xs">
+                      <p className="font-semibold">
+                        AI Suggestion: {aiGradeSuggestion.suggestedCorrect ? 'Correct' : 'Partial / Incorrect'} ({Math.round(aiGradeSuggestion.suggestedScoreRatio * 100)}%)
+                      </p>
+                      <p className="text-slate-600 dark:text-slate-300 mt-1">{aiGradeSuggestion.feedback}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          ) : (
+            <p className="text-sm text-slate-500">Select an assignment to view submissions.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
