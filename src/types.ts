@@ -158,6 +158,32 @@ export interface AttemptAnswer {
   aiFeedback?: string;
 }
 
+export type ClanTier = 'STAR' | 'SPARK' | 'RUNNERS' | 'DULLERS';
+export type FacultyReviewRating =
+  | 'Needs Attention'
+  | 'Satisfactory'
+  | 'Good'
+  | 'Commendable'
+  | 'Outstanding';
+
+export interface FacultyReview {
+  reviewerUid: string;
+  reviewerName: string;
+  rating: FacultyReviewRating;
+  comment: string;
+  reviewedAt: string;
+}
+
+export interface AdaptiveSectionTarget {
+  topic: string;
+  sectionLabel: string;
+  action: 'reinforce_same' | 'step_up';
+  previousDifficulty: DifficultyLevel;
+  targetDifficulty: DifficultyLevel;
+  questionCount: number;
+  missedConcepts?: string[];
+}
+
 export interface Attempt {
   id: string;
   instituteId: string;
@@ -186,6 +212,7 @@ export interface Attempt {
   battlePlayersCount?: number;
   battleWon?: boolean;
   xpEarned?: number;
+  facultyReview?: FacultyReview;
   createdAt: string;
 }
 
@@ -242,6 +269,7 @@ export interface Submission {
   activities?: QuizActivityEvent[];
   activitySummary?: QuizActivitySummary;
   extendedDueAt?: string;
+  facultyReview?: FacultyReview;
   submittedAt: string;
 }
 

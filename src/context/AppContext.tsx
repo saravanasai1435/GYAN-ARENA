@@ -38,6 +38,7 @@ import type {
   AuditLog,
   Batch,
   BookmarkItem,
+  FacultyReview,
   Flashcard,
   Institute,
   LeaderboardEntry,
@@ -154,6 +155,7 @@ interface AppContextValue {
   // Quizzes, Attempts, Shares, Flashcards, Bookmarks
   saveQuiz: (quiz: Quiz) => Promise<void>;
   recordAttempt: (attempt: Attempt) => Promise<void>;
+  saveAttemptFacultyReview: (attemptId: string, review: FacultyReview) => Promise<void>;
   createQuizShare: (quiz: Quiz, visibility: QuizShare['visibility'], batchIds?: string[], studentIds?: string[]) => Promise<QuizShare>;
   recordShareAttempt: (shareId: string, scorePct: number) => Promise<void>;
   saveFlashcards: (cards: Flashcard[]) => Promise<void>;
@@ -1209,10 +1211,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const targetUser = data.users.find((u) => u.uid === enrichedAttempt.userId);
       if (targetUser && targetUser.role === 'student') {
         const nextAttempts = [enrichedAttempt, ...data.attempts];
-        const lbEntry = buildLeaderboardRecordForUser(targetUser, nextAttempts, data.institute.code);
+        const updatedTargetUser: UserProfile = {
+          ...targetUser,
+          xp: targetUser.xp + xpGain,
+          battleWins: (targetUser.battleWins ?? 0) + (wonBattle ? 1 : 0),
+        };
+        const lbEntry = buildLeaderboardRecordForUser(updatedTargetUser, nextAttempts, data.institute.code);
         await setDoc(doc(db, 'leaderboard', targetUser.uid), lbEntry).catch(() => {});
       }
     }
+  };
+
+  const saveAttemptFacultyReview = async (attemptId: string, review: FacultyReview) => {
+    const targetAttempt = data.attempts.find((a) => a.id === attemptId);
+    setData((prev) => {
+      const nextAttempts = prev.attempts.map((a) =>
+        a.id === attemptId ? { ...a, facultyReview: review } : a
+      );
+      const nextNotifs = targetAttempt
+        ? [
+            {
+              id: `notif_rev_${Date.now()}`,
+              instituteId: prev.institute.id,
+              instituteAdminUid: prev.institute.adminUid,
+              userId: targetAttempt.userId,
+              title: `Respected Faculty Review: ${targetAttempt.quizTitle || 'Quiz Attempt'}`,
+              message: `${review.reviewerName} rated your attempt "${review.rating}": ${review.comment.slice(0, 120)}`,
+              read: false,
+              createdAt: new Date().toISOString(),
+            },
+            ...prev.notifications,
+          ]
+        : prev.notifications;
+      return {
+        ...prev,
+        attempts: nextAttempts,
+        notifications: nextNotifs,
+      };
+    });
+    if (authMode === 'firebase') {
+      await updateDoc(doc(db, 'attempts', attemptId), { facultyReview: review }).catch((err) => {
+        handleFirestoreError(err, OperationType.UPDATE, `attempts/${attemptId}`);
+      });
+    }
+    await appendAuditLog(
+      'FACULTY_REVIEW_SAVED',
+      `Saved ${review.rating} faculty review on attempt ${attemptId}`,
+      attemptId
+    );
   };
 
   const createQuizShare = async (
@@ -1554,6 +1600,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateInstituteSettings,
     saveQuiz,
     recordAttempt,
+    saveAttemptFacultyReview,
     createQuizShare,
     recordShareAttempt,
     saveFlashcards,

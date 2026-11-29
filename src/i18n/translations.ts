@@ -25,6 +25,7 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     signOut: 'Sign Out',
     studyDocs: 'Study Docs & Topics',
     teacherDocs: 'Teacher Docs & Topics',
+    clan: 'CLAN',
   },
   hi: {
     brandName: 'KVSR HAPpy LEARN',
@@ -50,6 +51,7 @@ export const TRANSLATIONS: Record<AppLanguage, Record<string, string>> = {
     signOut: 'साइन आउट',
     studyDocs: 'अध्ययन दस्तावेज़ और विषय',
     teacherDocs: 'शिक्षक दस्तावेज़ और विषय',
+    clan: 'क्लैन (CLAN)',
   },
 };
 

@@ -6,7 +6,9 @@ import {
   Flag,
   HelpCircle,
   Maximize2,
+  MessageSquareText,
   Minimize2,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -23,6 +25,14 @@ import type {
   QuizSource,
   Submission,
 } from '../types';
+import {
+  buildAttemptPerformanceInsight,
+  buildQuizFallbackSourceText,
+  classifyClanTier,
+  collectExcludedQuestionPrompts,
+  computeAdaptiveSectionTargets,
+  dedupeNonRepeatingQuestions,
+} from '../utils/clanAndAdaptive';
 import { computeAttemptXpGain } from '../utils/leveling';
 import {
   computeStudentCurriculumProgress,
@@ -69,6 +79,7 @@ interface QuizPlayerProps {
   readingTimeSec?: number;
   attemptNumber?: number;
   onExit: () => void;
+  onRetakeAdaptive?: (nextQuiz: Quiz, nextAttemptNumber: number) => void;
   onCreateAnotherTopicQuiz?: () => void;
   onGenerateWeakTopicsQuiz: (weakTopicsText: string) => void;
 }
@@ -85,6 +96,7 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
   readingTimeSec,
   attemptNumber,
   onExit,
+  onRetakeAdaptive,
   onCreateAnotherTopicQuiz,
   onGenerateWeakTopicsQuiz,
 }) => {
@@ -93,10 +105,12 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
     institute,
     attempts,
     studyDocs,
+    saveQuiz,
     recordAttempt,
     submitAssignment,
     addToast,
   } = useApp();
+  const [retakeGenerating, setRetakeGenerating] = useState(false);
 
   const questions = useMemo(() => {
     if (assignment?.shuffleQuestions) {
@@ -379,33 +393,143 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
     }
   };
 
+  const handleRetakeAdaptiveQuiz = async () => {
+    if (!currentUser || !submittedAttempt || !onRetakeAdaptive) return;
+    setRetakeGenerating(true);
+    try {
+      const liveAttempt =
+        attempts.find((a) => a.id === submittedAttempt.id) || submittedAttempt;
+      const myAllAttempts = attempts.some((a) => a.id === liveAttempt.id)
+        ? attempts.filter((a) => a.userId === currentUser.uid)
+        : [liveAttempt, ...attempts.filter((a) => a.userId === currentUser.uid)];
+
+      const resolvedDocId = docId || assignment?.docId || quiz.docId;
+      const resolvedTopicIds = topicIds || assignment?.topicIds || quiz.topicIds;
+      const resolvedTopicTitles = topicTitles || assignment?.topicTitles;
+
+      const matchingPrior = myAllAttempts.filter(
+        (a) =>
+          a.id === liveAttempt.id ||
+          a.quizId === quiz.id ||
+          (resolvedDocId && a.docId === resolvedDocId) ||
+          (resolvedTopicIds?.length &&
+            a.topicIds?.some((id) => resolvedTopicIds.includes(id)))
+      );
+
+      const excludeQuestions = collectExcludedQuestionPrompts(matchingPrior, {
+        quizId: quiz.id,
+        docId: resolvedDocId,
+        topicIds: resolvedTopicIds,
+        topicTitles: resolvedTopicTitles,
+        extraQuestions: quiz.questions,
+      });
+      const adaptiveTargets = computeAdaptiveSectionTargets(
+        [liveAttempt, ...matchingPrior],
+        quiz.questions.length
+      );
+      const sourceText = buildQuizFallbackSourceText(quiz, studyDocs);
+      const nextAttemptNo = Math.max(
+        matchingPrior.length + 1,
+        (attemptNumber || 1) + 1
+      );
+
+      const res = await safeFetchJson<{ questions?: Quiz['questions']; error?: string }>(
+        '/api/ai/generate-quiz',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.uid,
+            isAssignedTopicQuiz: true,
+            params: {
+              ...quiz.params,
+              numQuestions: quiz.questions.length,
+            },
+            sourceText,
+            excludeQuestions,
+            adaptiveTargets,
+            attemptNumber: nextAttemptNo,
+          }),
+        }
+      );
+
+      if (!res.ok || !res.data?.questions?.length) {
+        addToast('error', res.error || 'Could not generate adaptive retake quiz.');
+        setRetakeGenerating(false);
+        return;
+      }
+
+      const freshQuestions = dedupeNonRepeatingQuestions(
+        res.data.questions,
+        excludeQuestions
+      );
+      const nextQuiz: Quiz = {
+        ...quiz,
+        id: `quiz_adapt_${Date.now()}`,
+        title: `${quiz.title.replace(/\s*\(Adaptive Attempt #\d+\)$/i, '')} (Adaptive Attempt #${nextAttemptNo})`,
+        questions: freshQuestions,
+        createdAt: new Date().toISOString(),
+      };
+      await saveQuiz(nextQuiz);
+      addToast(
+        'success',
+        `Loaded ${freshQuestions.length} fresh adaptive questions (Attempt #${nextAttemptNo}).`
+      );
+      setRetakeGenerating(false);
+      onRetakeAdaptive(nextQuiz, nextAttemptNo);
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof Error ? err.message : 'Network error loading adaptive retake.'
+      );
+      setRetakeGenerating(false);
+    }
+  };
+
   if (submittedAttempt) {
-    const weakTopics = computeWeakTopics(submittedAttempt.answers, 70);
-    const stageBreakdown = computeStageBreakdown(submittedAttempt.answers);
-    const bloomBreakdown = computeBloomBreakdown(submittedAttempt.answers);
-    const improveAdvice = generateWhereToImproveAdvice(submittedAttempt.answers);
+    const liveAttempt = attempts.find((a) => a.id === submittedAttempt.id) || submittedAttempt;
+    const weakTopics = computeWeakTopics(liveAttempt.answers, 70);
+    const stageBreakdown = computeStageBreakdown(liveAttempt.answers);
+    const bloomBreakdown = computeBloomBreakdown(liveAttempt.answers);
+    const improveAdvice = generateWhereToImproveAdvice(liveAttempt.answers);
 
     const accessibleDocs = currentUser
       ? getAccessibleStudyDocs(studyDocs, currentUser.role, currentUser.batchIds || [])
       : [];
-    const mergedAttempts = attempts.some((a) => a.id === submittedAttempt.id)
+    const mergedAttempts = attempts.some((a) => a.id === liveAttempt.id)
       ? attempts
-      : [submittedAttempt, ...attempts];
+      : [liveAttempt, ...attempts];
+    const myMergedAttempts = currentUser
+      ? mergedAttempts.filter((a) => a.userId === currentUser.uid)
+      : [];
+    const myAvgAcc = myMergedAttempts.length
+      ? Math.round(
+          myMergedAttempts.reduce((s, a) => s + (a.accuracy || 0), 0) /
+            myMergedAttempts.length
+        )
+      : liveAttempt.accuracy;
+    const myClanTier = classifyClanTier(myAvgAcc);
+    const attemptInsight = buildAttemptPerformanceInsight(
+      liveAttempt,
+      myMergedAttempts.length,
+      myClanTier
+    );
+
     const curriculumProgress = currentUser
       ? computeStudentCurriculumProgress(accessibleDocs, mergedAttempts, currentUser.uid)
       : null;
 
-    const evaluatedTopicIds = new Set(submittedAttempt.topicIds || topicIds || []);
+    const evaluatedTopicIds = new Set(liveAttempt.topicIds || topicIds || []);
     const evaluatedTopicItems = curriculumProgress
       ? curriculumProgress.perTopic.filter((pt) => evaluatedTopicIds.has(pt.topic.id))
       : [];
     const primaryTopicItem = evaluatedTopicItems[0] || null;
-    const topicPassed = submittedAttempt.accuracy >= TOPIC_COMPLETION_MIN_ACCURACY;
+    const topicPassed = liveAttempt.accuracy >= TOPIC_COMPLETION_MIN_ACCURACY;
 
     const activitySummary =
-      submittedAttempt.activitySummary ||
-      summarizeQuizActivities(submittedAttempt.activities || activities, usedFullscreen);
-    const recordedEvents = submittedAttempt.activities || activities;
+      liveAttempt.activitySummary ||
+      summarizeQuizActivities(liveAttempt.activities || activities, usedFullscreen);
+    const recordedEvents = liveAttempt.activities || activities;
     const hideAnswersUntilDue =
       assignment &&
       assignment.resultsVisibleMode === 'after_due' &&
@@ -417,10 +541,24 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
           <div>
             <p className="text-xs font-medium text-blue-800 dark:text-blue-400">
               {quiz.params.subject} · {quiz.params.chapter} · {mode.toUpperCase()} MODE
+              {liveAttempt.attemptNumber ? ` · ATTEMPT #${liveAttempt.attemptNumber}` : ''}
             </p>
             <h1 className="font-display text-2xl font-bold mt-0.5">{quiz.title}</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {onRetakeAdaptive && (
+              <button
+                type="button"
+                disabled={retakeGenerating}
+                onClick={handleRetakeAdaptiveQuiz}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${retakeGenerating ? 'animate-spin' : ''}`} />
+                {retakeGenerating
+                  ? 'Building Adaptive Set...'
+                  : 'Retake Adaptive Quiz (New Questions)'}
+              </button>
+            )}
             {(source === 'doc_topic' || docId || quiz.docId) && onCreateAnotherTopicQuiz && (
               <button
                 type="button"
@@ -428,7 +566,7 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-blue-800 text-blue-800 dark:text-blue-400 bg-white dark:bg-slate-900 text-xs font-semibold hover:bg-blue-50 dark:hover:bg-blue-950/30"
               >
                 <Sparkles className="w-4 h-4" />
-                Back to Topics (New Questions on Next Attempt)
+                Back to Topics
               </button>
             )}
             <button
@@ -545,6 +683,52 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
               </li>
             ))}
           </ul>
+        </div>
+
+        {/* Respected Faculty Review & Adaptive Difficulty Card */}
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-bold flex items-center gap-2">
+                <MessageSquareText className="w-4 h-4 text-blue-800 dark:text-blue-400" />
+                Respected Faculty Review & Adaptive Progression ({myMergedAttempts.length} Played · {myClanTier} Clan)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Next retake never repeats questions: missed areas stay at their current difficulty, while correctly answered sections step up in difficulty.
+              </p>
+            </div>
+            <span
+              className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                liveAttempt.facultyReview
+                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-blue-100 dark:bg-blue-950/50 text-blue-900 dark:text-blue-200'
+              }`}
+            >
+              {liveAttempt.facultyReview
+                ? `Faculty Rating: ${liveAttempt.facultyReview.rating}`
+                : `Baseline Rating: ${attemptInsight.suggestedRating}`}
+            </span>
+          </div>
+
+          {liveAttempt.facultyReview ? (
+            <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/15 p-3.5 text-xs space-y-1">
+              <p className="font-semibold text-emerald-800 dark:text-emerald-300">
+                Reviewed by {liveAttempt.facultyReview.reviewerName} on{' '}
+                {new Date(liveAttempt.facultyReview.reviewedAt).toLocaleDateString()}
+              </p>
+              <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+                {liveAttempt.facultyReview.comment}
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3.5 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+              <p className="font-semibold text-slate-800 dark:text-slate-100">
+                Preliminary Performance Insight (Pending Faculty Signature)
+              </p>
+              <p>{attemptInsight.summaryLine}</p>
+              <p>{attemptInsight.guidanceLine}</p>
+            </div>
+          )}
         </div>
 
         {/* Bloom's Taxonomy Evaluation Breakdown */}

@@ -59,9 +59,21 @@ import {
   computeUnlockedLevelBadges,
   isBattleWinAttempt,
 } from './leveling';
+import {
+  buildAttemptPerformanceInsight,
+  buildClanImprovementTips,
+  buildClanStandings,
+  buildSuggestedFacultyReviewDraft,
+  classifyClanTier,
+  collectExcludedQuestionPrompts,
+  computeAdaptiveSectionTargets,
+  dedupeNonRepeatingQuestions,
+  getNextClanProgression,
+  stepUpDifficulty,
+} from './clanAndAdaptive';
 import { looksLikeHtmlResponse, parseJsonResponseSafe, toNetlifyFunctionFallbackUrl } from './safeJson';
 import netlifyApiHandler from '../../netlify/functions/api';
-import type { Attempt, AttemptAnswer, Flashcard, LeaderboardEntry, Quiz, StudyDoc, UserProfile } from '../types';
+import type { Attempt, AttemptAnswer, Batch, Flashcard, LeaderboardEntry, Quiz, StudyDoc, UserProfile } from '../types';
 
 test('generateStudentId formats INSTCODE-YYYY-0001 cleanly', () => {
   assert.equal(generateStudentId('nis', 2026, 1), 'NIS-2026-0001');
@@ -1416,4 +1428,265 @@ test('Netlify function routing & safeJson fallback prevent HTML responses on /ap
   assert.equal(origUriRes.status, 400);
   const origUriJson = (await origUriRes.json()) as { error: string };
   assert.equal(origUriJson.error, 'Quiz parameters are required.');
+});
+
+test('CLAN tier classification & progression boundaries cover STAR, SPARK, RUNNERS, and DULLERS', () => {
+  assert.equal(classifyClanTier(100), 'STAR');
+  assert.equal(classifyClanTier(90), 'STAR');
+  assert.equal(classifyClanTier(89), 'SPARK');
+  assert.equal(classifyClanTier(70), 'SPARK');
+  assert.equal(classifyClanTier(69), 'RUNNERS');
+  assert.equal(classifyClanTier(50), 'RUNNERS');
+  assert.equal(classifyClanTier(49), 'DULLERS');
+  assert.equal(classifyClanTier(0), 'DULLERS');
+
+  const sparkProg = getNextClanProgression(78);
+  assert.equal(sparkProg.currentTier, 'SPARK');
+  assert.equal(sparkProg.nextTier, 'STAR');
+  assert.equal(sparkProg.pointsNeeded, 12);
+
+  const starProg = getNextClanProgression(94);
+  assert.equal(starProg.nextTier, null);
+  assert.equal(starProg.pointsNeeded, 0);
+});
+
+test('buildClanStandings ranks all batches & students inside each Clan tier and filters per batch', () => {
+  const batches: Batch[] = [
+    { id: 'b1', instituteId: 'inst_1', instituteAdminUid: 'adm_1', name: 'Batch A', subjects: ['Pharmacology'], chapters: ['ANS'], teacherIds: [], createdAt: '2026-01-01T00:00:00Z' },
+    { id: 'b2', instituteId: 'inst_1', instituteAdminUid: 'adm_1', name: 'Batch B', subjects: ['Pharmaceutics'], chapters: ['Tablets'], teacherIds: [], createdAt: '2026-01-01T00:00:00Z' },
+  ];
+  const makeStu = (uid: string, name: string, batchIds: string[]): UserProfile => ({
+    uid,
+    role: 'student',
+    instituteId: 'inst_1',
+    instituteAdminUid: 'adm_1',
+    fullName: name,
+    displayName: name,
+    onboardingComplete: true,
+    disabled: false,
+    batchIds,
+    xp: 100,
+    streak: 1,
+    badges: [],
+    createdAt: '2026-01-01T00:00:00Z',
+  });
+  const students = [
+    makeStu('u_star', 'Asha Star', ['b1']),
+    makeStu('u_spark_1', 'Ravi Spark1', ['b1']),
+    makeStu('u_spark_2', 'Kiran Spark2', ['b2']),
+    makeStu('u_runner', 'Meena Runner', ['b2']),
+    makeStu('u_duller', 'Dev Duller', ['b1']),
+  ];
+  const baseParams: Quiz['params'] = {
+    numQuestions: 5,
+    difficulty: 'Mixed',
+    questionTypes: ['MCQ'],
+    subject: 'Pharmacology',
+    chapter: 'ANS',
+    topic: 'Muscarinic',
+    bloomLevel: 'Understand',
+    timerMode: 'none',
+    timerSeconds: 0,
+    negativeMarking: false,
+    negativeValue: 0,
+    language: 'English',
+  };
+  const makeAttempt = (id: string, userId: string, accuracy: number, source: Attempt['source'] = 'doc_topic'): Attempt => ({
+    id,
+    instituteId: 'inst_1',
+    instituteAdminUid: 'adm_1',
+    userId,
+    quizId: 'q1',
+    quizTitle: 'ANS Eval',
+    source,
+    mode: 'exam',
+    params: baseParams,
+    score: Math.round(accuracy / 20),
+    maxScore: 5,
+    accuracy,
+    timeTakenSec: 60,
+    answers: [],
+    createdAt: '2026-11-28T10:00:00Z',
+  });
+  const attempts: Attempt[] = [
+    makeAttempt('a1', 'u_star', 95),
+    makeAttempt('a2', 'u_spark_1', 84, 'assignment'),
+    makeAttempt('a3', 'u_spark_2', 74),
+    makeAttempt('a4', 'u_runner', 58),
+    makeAttempt('a5', 'u_duller', 35),
+  ];
+
+  const allStandings = buildClanStandings(students, attempts, {
+    currentUserId: 'u_spark_2',
+    batchIdFilter: 'all',
+    batches,
+  });
+  assert.deepEqual(allStandings.tierCounts, { STAR: 1, SPARK: 2, RUNNERS: 1, DULLERS: 1 });
+  assert.equal(allStandings.currentUserMember?.clanTier, 'SPARK');
+  assert.equal(allStandings.currentUserMember?.clanRank, 2);
+  assert.equal(allStandings.currentUserMember?.clanTotal, 2);
+  assert.equal(allStandings.currentUserMember?.overallRank, 3);
+
+  const b1Standings = buildClanStandings(students, attempts, {
+    currentUserId: 'u_spark_1',
+    batchIdFilter: 'b1',
+    batches,
+  });
+  assert.equal(b1Standings.totalStudentsCount, 3);
+  assert.equal(b1Standings.currentUserMember?.clanRank, 1);
+  assert.equal(b1Standings.currentUserMember?.assignmentCount, 1);
+});
+
+test('Adaptive non-repeating quiz targeting keeps missed difficulty same and steps up mastered sections', () => {
+  assert.equal(stepUpDifficulty('Easy'), 'Medium');
+  assert.equal(stepUpDifficulty('Medium'), 'Hard');
+  assert.equal(stepUpDifficulty('Hard'), 'Hard');
+
+  const priorAttempt: Attempt = {
+    id: 'att_prev',
+    instituteId: 'inst_1',
+    instituteAdminUid: 'adm_1',
+    userId: 'stu_1',
+    quizId: 'quiz_1',
+    quizTitle: 'Pharmacology Quiz',
+    source: 'assignment',
+    mode: 'exam',
+    params: {
+      numQuestions: 4,
+      difficulty: 'Mixed',
+      questionTypes: ['MCQ'],
+      subject: 'Pharmacology',
+      chapter: 'ANS',
+      topic: 'Receptors',
+      bloomLevel: 'Apply',
+      timerMode: 'total',
+      timerSeconds: 600,
+      negativeMarking: false,
+      negativeValue: 0,
+      language: 'English',
+    },
+    score: 2,
+    maxScore: 4,
+    accuracy: 50,
+    timeTakenSec: 80,
+    answers: [
+      {
+        questionId: 'q1',
+        type: 'MCQ',
+        questionText: 'Which receptor slows AV nodal conduction?',
+        selectedAnswer: 'M1',
+        correctAnswer: 'M2',
+        correct: false,
+        subject: 'Pharmacology',
+        chapter: 'ANS',
+        topic: 'Muscarinic Receptors',
+        difficulty: 'Easy',
+        bloomLevel: 'Understand',
+        timeSpentSec: 5,
+      },
+      {
+        questionId: 'q2',
+        type: 'MCQ',
+        questionText: 'Which drug reverses organophosphate inhibition?',
+        selectedAnswer: 'Atropine',
+        correctAnswer: 'Pralidoxime',
+        correct: false,
+        subject: 'Pharmacology',
+        chapter: 'ANS',
+        topic: 'Muscarinic Receptors',
+        difficulty: 'Easy',
+        bloomLevel: 'Apply',
+        timeSpentSec: 6,
+      },
+      {
+        questionId: 'q3',
+        type: 'MCQ',
+        questionText: 'What does Prazosin block selectively?',
+        selectedAnswer: 'Alpha-1',
+        correctAnswer: 'Alpha-1',
+        correct: true,
+        subject: 'Pharmacology',
+        chapter: 'ANS',
+        topic: 'Adrenergic Antagonists',
+        difficulty: 'Medium',
+        bloomLevel: 'Understand',
+        timeSpentSec: 20,
+      },
+      {
+        questionId: 'q4',
+        type: 'MCQ',
+        questionText: 'Which enzyme is rate-limiting in catecholamine synthesis?',
+        selectedAnswer: 'Tyrosine hydroxylase',
+        correctAnswer: 'Tyrosine hydroxylase',
+        correct: true,
+        subject: 'Pharmacology',
+        chapter: 'ANS',
+        topic: 'Adrenergic Antagonists',
+        difficulty: 'Easy',
+        bloomLevel: 'Remember',
+        timeSpentSec: 18,
+      },
+    ],
+    createdAt: '2026-11-28T12:00:00Z',
+  };
+
+  const targets = computeAdaptiveSectionTargets([priorAttempt], 4);
+  const missedTarget = targets.find((t) => t.action === 'reinforce_same');
+  const masteredTarget = targets.find((t) => t.action === 'step_up');
+
+  assert.ok(missedTarget);
+  assert.equal(missedTarget.topic, 'Muscarinic Receptors');
+  assert.equal(missedTarget.targetDifficulty, 'Easy'); // keeps same difficulty on missed section
+
+  assert.ok(masteredTarget);
+  assert.equal(masteredTarget.topic, 'Adrenergic Antagonists');
+  assert.equal(masteredTarget.previousDifficulty, 'Medium');
+  assert.equal(masteredTarget.targetDifficulty, 'Hard'); // steps up difficulty on mastered section
+
+  const excluded = collectExcludedQuestionPrompts([priorAttempt], { quizId: 'quiz_1' });
+  assert.equal(excluded.length, 4);
+
+  const deduped = dedupeNonRepeatingQuestions(
+    [
+      {
+        id: 'dup',
+        question: 'Which receptor slows AV nodal conduction?',
+        type: 'MCQ',
+        options: ['M1', 'M2', 'M3', 'M4'],
+        correctAnswer: 'M2',
+        explanation: 'M2 Gi coupled.',
+        difficulty: 'Easy',
+        bloomLevel: 'Understand',
+        subject: 'Pharmacology',
+        chapter: 'ANS',
+        topic: 'Muscarinic Receptors',
+      },
+      {
+        id: 'fresh',
+        question: 'How does vagal stimulation alter SA node automaticity?',
+        type: 'MCQ',
+        options: ['Increases', 'Decreases', 'No change', 'Blocks Na+'],
+        correctAnswer: 'Decreases',
+        explanation: 'M2 activation opens Kir channels.',
+        difficulty: 'Easy',
+        bloomLevel: 'Understand',
+        subject: 'Pharmacology',
+        chapter: 'ANS',
+        topic: 'Muscarinic Receptors',
+      },
+    ],
+    excluded
+  );
+  assert.equal(deduped.length, 1);
+  assert.equal(deduped[0].id, 'fresh');
+
+  const tips = buildClanImprovementTips([priorAttempt], 50, 'RUNNERS');
+  assert.ok(tips.some((t) => t.category === 'clan_goal'));
+  assert.ok(tips.some((t) => t.category === 'understanding'));
+
+  const draft = buildSuggestedFacultyReviewDraft(priorAttempt, 3, 'RUNNERS');
+  assert.equal(draft.rating, 'Satisfactory');
+  assert.ok(draft.comment.includes('3 total played'));
+  const insight = buildAttemptPerformanceInsight(priorAttempt, 3, 'RUNNERS');
+  assert.ok(insight.guidanceLine.includes('Muscarinic Receptors'));
 });

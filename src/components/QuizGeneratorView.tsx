@@ -12,6 +12,11 @@ import type {
   QuizMode,
   QuizParams,
 } from '../types';
+import {
+  collectExcludedQuestionPrompts,
+  computeAdaptiveSectionTargets,
+  dedupeNonRepeatingQuestions,
+} from '../utils/clanAndAdaptive';
 import { buildTopicsSourceContent, getAccessibleStudyDocs } from '../utils/docTopics';
 import { computeProgressiveStageCounts } from '../utils/quizScoring';
 import { safeFetchJson } from '../utils/safeJson';
@@ -50,7 +55,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
   initialTopicPrompt,
   onLaunchQuiz,
 }) => {
-  const { currentUser, institute, batches, studyDocs, authMode, saveQuiz, addToast } = useApp();
+  const { currentUser, institute, batches, attempts, studyDocs, authMode, saveQuiz, addToast } = useApp();
 
   const studentBatches = useMemo(
     () => batches.filter((b) => currentUser?.batchIds.includes(b.id)),
@@ -208,6 +213,21 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
       language,
     };
 
+    const myPriorAttempts = currentUser
+      ? attempts.filter(
+          (a) =>
+            a.userId === currentUser.uid &&
+            ((activeDocMeta && a.docId === activeDocMeta.docId) ||
+              (a.params.subject === subject && a.params.chapter === chapter))
+        )
+      : [];
+    const excludeQuestions = collectExcludedQuestionPrompts(myPriorAttempts, {
+      docId: activeDocMeta?.docId,
+      topicIds: activeDocMeta?.topicIds,
+      topicTitles: activeDocMeta?.topicTitles,
+    });
+    const adaptiveTargets = computeAdaptiveSectionTargets(myPriorAttempts, numQuestions);
+
     try {
       const res = await safeFetchJson<{
         title?: string;
@@ -223,14 +243,18 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
           params,
           sourceText,
           fileData,
+          excludeQuestions,
+          adaptiveTargets,
+          attemptNumber: myPriorAttempts.length + 1,
         }),
       });
-      const generatedQuestions = res.data?.questions;
-      if (!res.ok || !generatedQuestions) {
+      const rawQuestions = res.data?.questions;
+      if (!res.ok || !rawQuestions) {
         setError(res.error || 'Quiz generation failed.');
         setGenerating(false);
         return;
       }
+      const generatedQuestions = dedupeNonRepeatingQuestions(rawQuestions, excludeQuestions);
 
       const newQuiz: Quiz = {
         id: `quiz_${Date.now()}`,

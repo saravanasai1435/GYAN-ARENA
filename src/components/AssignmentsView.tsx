@@ -1,14 +1,21 @@
 import React, { useMemo, useState } from 'react';
-import { Clock, Download, Plus, Sparkles } from 'lucide-react';
+import { Clock, Download, MessageSquareText, Plus, RefreshCw, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import type { Assignment, Quiz, Submission } from '../types';
+import type { Assignment, FacultyReviewRating, Quiz, Submission } from '../types';
+import {
+  buildQuizFallbackSourceText,
+  buildSuggestedFacultyReviewDraft,
+  collectExcludedQuestionPrompts,
+  computeAdaptiveSectionTargets,
+  dedupeNonRepeatingQuestions,
+} from '../utils/clanAndAdaptive';
 import { downloadCsvFile, exportRowsToCsv } from '../utils/csvAndExport';
 import { buildTopicsSourceContent, getAccessibleStudyDocs } from '../utils/docTopics';
 import { computeStageBreakdown, summarizeQuizActivities } from '../utils/quizScoring';
 import { safeFetchJson } from '../utils/safeJson';
 
 interface AssignmentsViewProps {
-  onStartAssignment: (quiz: Quiz, assignment: Assignment) => void;
+  onStartAssignment: (quiz: Quiz, assignment: Assignment, attemptNumber?: number) => void;
 }
 
 export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignment }) => {
@@ -18,10 +25,12 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
     users,
     batches,
     quizzes,
+    attempts,
     assignments,
     submissions,
     studyDocs,
     saveQuiz,
+    saveAttemptFacultyReview,
     createAssignment,
     updateSubmission,
     addToast,
@@ -30,6 +39,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
   const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'teacher';
   const [studentFilter, setStudentFilter] = useState<'pending' | 'submitted' | 'overdue'>('pending');
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>(assignments[0]?.id || '');
+  const [retakeLoadingId, setRetakeLoadingId] = useState<string | null>(null);
 
   const staffDocs = useMemo(
     () =>
@@ -56,13 +66,15 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
   const [targetBatchIds, setTargetBatchIds] = useState<string[]>(batches[0]?.id ? [batches[0].id] : []);
   const [dueAt, setDueAt] = useState(new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16));
   const [timeLimitMin, setTimeLimitMin] = useState(20);
-  const [attemptsAllowed, setAttemptsAllowed] = useState(1);
+  const [attemptsAllowed] = useState(99);
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
   const [resultsMode, setResultsMode] = useState<'immediate' | 'after_due'>('immediate');
   const [maxViolations, setMaxViolations] = useState(3);
 
-  // Manual & AI grading state
+  // Manual & AI grading + Respected Faculty Review state
   const [gradingSubmission, setGradingSubmission] = useState<Submission | null>(null);
+  const [reviewRating, setReviewRating] = useState<FacultyReviewRating>('Good');
+  const [reviewComment, setReviewComment] = useState('');
   const [aiGradeSuggestion, setAiGradeSuggestion] = useState<{
     suggestedCorrect: boolean;
     suggestedScoreRatio: number;
@@ -189,6 +201,84 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
     addToast('success', 'Assignment published and batch notifications dispatched.');
   };
 
+  const handleLaunchAdaptiveAssignment = async (assignment: Assignment, baseQuiz: Quiz) => {
+    if (!currentUser) return;
+    const myPriorAttempts = attempts.filter(
+      (att) =>
+        att.userId === currentUser.uid &&
+        (att.quizId === assignment.quizId ||
+          (assignment.docId && att.docId === assignment.docId && att.source === 'assignment') ||
+          (att.quizTitle && att.quizTitle.toLowerCase().includes(assignment.title.toLowerCase())))
+    );
+
+    if (myPriorAttempts.length === 0) {
+      onStartAssignment(baseQuiz, assignment, 1);
+      return;
+    }
+
+    setRetakeLoadingId(assignment.id);
+    try {
+      const nextAttemptNumber = myPriorAttempts.length + 1;
+      const excludeQuestions = collectExcludedQuestionPrompts(myPriorAttempts, {
+        quizId: assignment.quizId,
+        docId: assignment.docId || baseQuiz.docId,
+        topicIds: assignment.topicIds || baseQuiz.topicIds,
+        topicTitles: assignment.topicTitles,
+        extraQuestions: baseQuiz.questions,
+      });
+      const adaptiveTargets = computeAdaptiveSectionTargets(
+        myPriorAttempts,
+        baseQuiz.questions.length
+      );
+      const sourceText = buildQuizFallbackSourceText(baseQuiz, studyDocs);
+
+      const res = await safeFetchJson<{ questions?: Quiz['questions']; error?: string }>(
+        '/api/ai/generate-quiz',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.uid,
+            isAssignedTopicQuiz: true,
+            params: {
+              ...baseQuiz.params,
+              numQuestions: baseQuiz.questions.length,
+            },
+            sourceText,
+            excludeQuestions,
+            adaptiveTargets,
+            attemptNumber: nextAttemptNumber,
+          }),
+        }
+      );
+
+      if (!res.ok || !res.data?.questions?.length) {
+        addToast('error', res.error || 'Could not generate fresh adaptive questions.');
+        setRetakeLoadingId(null);
+        return;
+      }
+
+      const freshQuestions = dedupeNonRepeatingQuestions(res.data.questions, excludeQuestions);
+      const adaptiveQuiz: Quiz = {
+        ...baseQuiz,
+        id: `quiz_assign_adapt_${Date.now()}`,
+        title: `${assignment.title} (Adaptive Attempt #${nextAttemptNumber})`,
+        questions: freshQuestions,
+        createdAt: new Date().toISOString(),
+      };
+      await saveQuiz(adaptiveQuiz);
+      addToast(
+        'success',
+        `Prepared ${freshQuestions.length} non-repeating adaptive questions (Attempt #${nextAttemptNumber}).`
+      );
+      onStartAssignment(adaptiveQuiz, assignment, nextAttemptNumber);
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Failed to load adaptive retake.');
+    } finally {
+      setRetakeLoadingId(null);
+    }
+  };
+
   // Student View
   const myAssignments = useMemo(() => {
     if (!currentUser) return [];
@@ -198,9 +288,9 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
   if (!isStaff && currentUser) {
     const categorized = myAssignments.filter((a) => {
       const sub = submissions.find((s) => s.assignmentId === a.id && s.userId === currentUser.uid);
-      const isSubmitted = sub && sub.status !== 'retry_granted';
+      const isSubmitted = Boolean(sub);
       const isOverdue = !isSubmitted && Date.now() > Date.parse(sub?.extendedDueAt || a.dueAt);
-      if (studentFilter === 'submitted') return Boolean(isSubmitted);
+      if (studentFilter === 'submitted') return isSubmitted;
       if (studentFilter === 'overdue') return isOverdue;
       return !isSubmitted && !isOverdue;
     });
@@ -209,9 +299,9 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-bold">My Assignments</h1>
+            <h1 className="font-display text-2xl font-bold">My Assignments (Unlimited Adaptive Attempts)</h1>
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Complete batch tests before deadlines. Focus switches are logged during exam mode.
+              Attempt any assignment unlimited times. Retakes generate fresh non-repeating questions—same difficulty on missed questions, stepped-up difficulty on mastered sections.
             </p>
           </div>
           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
@@ -241,12 +331,24 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
             {categorized.map((a) => {
               const quiz = quizzes.find((q) => q.id === a.quizId);
               const sub = submissions.find((s) => s.assignmentId === a.id && s.userId === currentUser.uid);
+              const myPriorAttempts = attempts.filter(
+                (att) =>
+                  att.userId === currentUser.uid &&
+                  (att.quizId === a.quizId ||
+                    (a.docId && att.docId === a.docId && att.source === 'assignment') ||
+                    (att.quizTitle && att.quizTitle.toLowerCase().includes(a.title.toLowerCase())))
+              );
+              const latestAttemptWithReview = myPriorAttempts.find((att) => att.facultyReview);
+              const activeReview = sub?.facultyReview || latestAttemptWithReview?.facultyReview;
+              const hasPlayed = Boolean(sub) || myPriorAttempts.length > 0;
+              const isLoadingThis = retakeLoadingId === a.id;
+
               return (
                 <div key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
                   <div className="space-y-1">
                     <p className="text-xs text-slate-500 flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5" />
-                      Due {new Date(sub?.extendedDueAt || a.dueAt).toLocaleString()} · {a.timeLimitMin} min
+                      Due {new Date(sub?.extendedDueAt || a.dueAt).toLocaleString()} · {a.timeLimitMin} min · Unlimited attempts
                     </p>
                     <h2 className="font-display text-lg font-bold">{a.title}</h2>
                     {a.topicTitles && a.topicTitles.length > 0 && (
@@ -256,25 +358,45 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                     )}
                     <p className="text-xs text-slate-600 dark:text-slate-400">{a.instructions}</p>
                   </div>
-                  {sub && sub.status !== 'retry_granted' ? (
-                    <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs flex items-center justify-between">
-                      <span>Status: <strong className="capitalize">{sub.status}</strong></span>
+
+                  {sub && (
+                    <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Status: <strong className="capitalize">{sub.status.replace('_', ' ')}</strong> · Played:{' '}
+                        <strong className="font-mono">{Math.max(1, myPriorAttempts.length)}x</strong>
+                      </span>
                       <span className="font-mono font-bold">
                         {a.resultsVisibleMode === 'after_due' && Date.now() < Date.parse(a.dueAt)
                           ? 'Score locked until due date'
                           : `${sub.score}/${sub.maxScore} (${sub.accuracy}%)`}
                       </span>
                     </div>
-                  ) : (
-                    quiz && (
-                      <button
-                        type="button"
-                        onClick={() => onStartAssignment(quiz, a)}
-                        className="px-4 py-2 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900"
-                      >
-                        Start Monitored Assignment
-                      </button>
-                    )
+                  )}
+
+                  {activeReview && (
+                    <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/20 p-3 text-xs space-y-1">
+                      <p className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                        <MessageSquareText className="w-3.5 h-3.5" />
+                        Respected Faculty Review ({activeReview.rating}) — {activeReview.reviewerName}
+                      </p>
+                      <p className="text-slate-700 dark:text-slate-200">{activeReview.comment}</p>
+                    </div>
+                  )}
+
+                  {quiz && (
+                    <button
+                      type="button"
+                      disabled={isLoadingThis}
+                      onClick={() => handleLaunchAdaptiveAssignment(a, quiz)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900 disabled:opacity-60"
+                    >
+                      {hasPlayed && <RefreshCw className={`w-3.5 h-3.5 ${isLoadingThis ? 'animate-spin' : ''}`} />}
+                      {isLoadingThis
+                        ? 'Generating Adaptive New Questions...'
+                        : hasPlayed
+                          ? `Retake Adaptive (New Qs · Attempt #${myPriorAttempts.length + 1})`
+                          : 'Start Monitored Assignment'}
+                    </button>
                   )}
                 </div>
               );
@@ -587,6 +709,23 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                               onClick={() => {
                                 setGradingSubmission(sub);
                                 setAiGradeSuggestion(null);
+                                if (sub.facultyReview) {
+                                  setReviewRating(sub.facultyReview.rating);
+                                  setReviewComment(sub.facultyReview.comment);
+                                } else {
+                                  const matchingAttempt = attempts.find(
+                                    (att) => att.userId === sub.userId && att.quizId === activeAssignment.quizId
+                                  );
+                                  if (matchingAttempt) {
+                                    const studentTotal = attempts.filter((att) => att.userId === sub.userId).length;
+                                    const draft = buildSuggestedFacultyReviewDraft(matchingAttempt, studentTotal);
+                                    setReviewRating(draft.rating);
+                                    setReviewComment(draft.comment);
+                                  } else {
+                                    setReviewRating(sub.accuracy >= 90 ? 'Outstanding' : sub.accuracy >= 70 ? 'Commendable' : 'Good');
+                                    setReviewComment('');
+                                  }
+                                }
                               }}
                               className="text-blue-800 dark:text-blue-400 hover:underline font-medium"
                             >
@@ -726,6 +865,79 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                       <p className="text-slate-600 dark:text-slate-300 mt-1">{aiGradeSuggestion.feedback}</p>
                     </div>
                   )}
+
+                  {/* Respected Faculty Review on Assignment Submission */}
+                  <div className="rounded-lg bg-white dark:bg-slate-900 p-3.5 border border-emerald-200 dark:border-emerald-900 space-y-2.5 text-xs">
+                    <p className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                      <MessageSquareText className="w-3.5 h-3.5" />
+                      Write Respected Faculty Review
+                    </p>
+                    <div className="grid sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label htmlFor="assign-fac-rating" className="block text-[11px] font-medium mb-1">
+                          Rating
+                        </label>
+                        <select
+                          id="assign-fac-rating"
+                          value={reviewRating}
+                          onChange={(e) => setReviewRating(e.target.value as FacultyReviewRating)}
+                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs"
+                        >
+                          {(['Outstanding', 'Commendable', 'Good', 'Satisfactory', 'Needs Attention'] as FacultyReviewRating[]).map((r) => (
+                            <option key={r} value={r}>
+                              {r}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="assign-fac-comment" className="block text-[11px] font-medium mb-1">
+                        Faculty Review Comment
+                      </label>
+                      <textarea
+                        id="assign-fac-comment"
+                        rows={2}
+                        value={reviewComment}
+                        onChange={(e) => setReviewComment(e.target.value)}
+                        placeholder="Share constructive feedback on accuracy, pacing, and weak sections..."
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2 text-xs"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!currentUser || !reviewComment.trim()) {
+                          addToast('error', 'Enter a faculty review comment.');
+                          return;
+                        }
+                        const reviewObj = {
+                          reviewerUid: currentUser.uid,
+                          reviewerName: currentUser.displayName || currentUser.fullName,
+                          rating: reviewRating,
+                          comment: reviewComment.trim(),
+                          reviewedAt: new Date().toISOString(),
+                        };
+                        await updateSubmission(gradingSubmission.id, {
+                          facultyReview: reviewObj,
+                          status: 'graded',
+                        });
+                        const matchedAtt = attempts.find(
+                          (att) =>
+                            att.userId === gradingSubmission.userId &&
+                            (att.quizId === activeAssignment.quizId || att.source === 'assignment')
+                        );
+                        if (matchedAtt) {
+                          await saveAttemptFacultyReview(matchedAtt.id, reviewObj);
+                        }
+                        addToast('success', 'Saved Respected Faculty Review.');
+                        setGradingSubmission(null);
+                      }}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
+                    >
+                      Save Respected Faculty Review
+                    </button>
+                  </div>
                 </div>
               )}
             </>

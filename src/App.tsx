@@ -20,6 +20,7 @@ import { QuizPlayerAndResults } from './components/QuizPlayerAndResults';
 import { AnalyticsView } from './components/AnalyticsView';
 import { AssignmentsView } from './components/AssignmentsView';
 import { BattleRoomView } from './components/BattleRoomView';
+import { ClanView } from './components/ClanView';
 import { StudyDocsView } from './components/StudyDocsView';
 import {
   AnnouncementsView,
@@ -137,6 +138,7 @@ const AppShell: React.FC = () => {
     if (activeQuizSession) {
       return (
         <QuizPlayerAndResults
+          key={`${activeQuizSession.quiz.id}-${activeQuizSession.attemptNumber || 1}`}
           quiz={activeQuizSession.quiz}
           mode={activeQuizSession.mode}
           source={activeQuizSession.source}
@@ -148,6 +150,22 @@ const AppShell: React.FC = () => {
           readingTimeSec={activeQuizSession.readingTimeSec}
           attemptNumber={activeQuizSession.attemptNumber}
           onExit={() => setActiveQuizSession(null)}
+          onRetakeAdaptive={(nextQuiz, nextAttemptNumber) =>
+            setActiveQuizSession((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    quiz: nextQuiz,
+                    attemptNumber: nextAttemptNumber,
+                  }
+                : {
+                    quiz: nextQuiz,
+                    mode: 'exam',
+                    source: 'self',
+                    attemptNumber: nextAttemptNumber,
+                  }
+            )
+          }
           onCreateAnotherTopicQuiz={() => {
             setActiveQuizSession(null);
             setActiveTab('study_docs');
@@ -174,6 +192,9 @@ const AppShell: React.FC = () => {
             }
           />
         );
+
+      case 'clan':
+        return <ClanView onNavigate={handleSelectTab} />;
 
       case 'study_docs':
         return (
@@ -218,7 +239,7 @@ const AppShell: React.FC = () => {
       case 'assignments':
         return (
           <AssignmentsView
-            onStartAssignment={(quiz, assignment) =>
+            onStartAssignment={(quiz, assignment, attemptNumber) =>
               setActiveQuizSession({
                 quiz,
                 mode: 'exam',
@@ -227,6 +248,7 @@ const AppShell: React.FC = () => {
                 docId: assignment.docId || quiz.docId,
                 topicIds: assignment.topicIds || quiz.topicIds,
                 topicTitles: assignment.topicTitles,
+                attemptNumber,
               })
             }
           />

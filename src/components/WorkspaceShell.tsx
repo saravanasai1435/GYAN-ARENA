@@ -14,6 +14,7 @@ import {
   Menu,
   Moon,
   Settings,
+  Shield,
   ShieldAlert,
   Sparkles,
   Sun,
@@ -28,6 +29,7 @@ import { BrandWordmark } from './BrandWordmark';
 
 export type WorkspaceTab =
   | 'dashboard'
+  | 'clan'
   | 'study_docs'
   | 'quiz_studio'
   | 'assignments'
@@ -76,6 +78,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     currentUser.role === 'student'
       ? [
           { id: 'dashboard', label: t(language, 'dashboard'), icon: <LayoutDashboard className="w-4 h-4" /> },
+          { id: 'clan', label: t(language, 'clan'), icon: <Shield className="w-4 h-4" /> },
           { id: 'study_docs', label: t(language, 'teacherDocs'), icon: <FileText className="w-4 h-4" /> },
           { id: 'quiz_studio', label: t(language, 'quizGenerator'), icon: <Sparkles className="w-4 h-4" /> },
           { id: 'assignments', label: t(language, 'assignments'), icon: <ClipboardList className="w-4 h-4" /> },
@@ -86,6 +89,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         ]
       : [
           { id: 'dashboard', label: t(language, 'dashboard'), icon: <LayoutDashboard className="w-4 h-4" /> },
+          { id: 'clan', label: t(language, 'clan'), icon: <Shield className="w-4 h-4" /> },
           { id: 'study_docs', label: t(language, 'studyDocs'), icon: <FileText className="w-4 h-4" /> },
           { id: 'analytics', label: t(language, 'analytics'), icon: <BarChart3 className="w-4 h-4" /> },
           { id: 'students', label: t(language, 'students'), icon: <Users className="w-4 h-4" /> },

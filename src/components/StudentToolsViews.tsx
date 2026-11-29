@@ -5,6 +5,7 @@ import {
   Megaphone,
   Plus,
   Printer,
+  Shield,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -139,6 +140,14 @@ export const StudentDashboardView: React.FC<{
               Continue where you left off
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => onNavigate('clan')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-amber-500/60 text-amber-800 dark:text-amber-300 bg-amber-50/50 dark:bg-amber-950/20 text-xs font-semibold hover:bg-amber-100/70 dark:hover:bg-amber-950/40"
+          >
+            <Shield className="w-3.5 h-3.5" />
+            CLAN Standing
+          </button>
           <button
             type="button"
             onClick={() => onNavigate('study_docs')}

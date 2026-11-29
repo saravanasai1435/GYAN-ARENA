@@ -576,7 +576,17 @@ export interface ApiResponsePayload {
 }
 
 export async function handleGenerateQuiz(rawBody: unknown): Promise<ApiResponsePayload> {
-  const { userId, dailyLimit, params, sourceText, fileData, isAssignedTopicQuiz, excludeQuestions, attemptNumber } = (rawBody || {}) as {
+  const {
+    userId,
+    dailyLimit,
+    params,
+    sourceText,
+    fileData,
+    isAssignedTopicQuiz,
+    excludeQuestions,
+    attemptNumber,
+    adaptiveTargets,
+  } = (rawBody || {}) as {
     userId?: string;
     dailyLimit?: number;
     params?: QuizParams;
@@ -585,6 +595,15 @@ export async function handleGenerateQuiz(rawBody: unknown): Promise<ApiResponseP
     isAssignedTopicQuiz?: boolean;
     excludeQuestions?: string[];
     attemptNumber?: number;
+    adaptiveTargets?: Array<{
+      topic: string;
+      sectionLabel: string;
+      action: 'reinforce_same' | 'step_up';
+      previousDifficulty: 'Easy' | 'Medium' | 'Hard';
+      targetDifficulty: 'Easy' | 'Medium' | 'Hard';
+      questionCount: number;
+      missedConcepts?: string[];
+    }>;
   };
 
   if (!params || !params.numQuestions) {
@@ -620,7 +639,10 @@ export async function handleGenerateQuiz(rawBody: unknown): Promise<ApiResponseP
   const allowedTypesStr = (params.questionTypes?.length ? params.questionTypes : ['Match the following', 'Fill in the blank', 'True/False']).join(', ');
   const stageCounts = computeProgressiveStageCounts(count);
   const cleanedExclusions = Array.isArray(excludeQuestions)
-    ? excludeQuestions.map((q) => String(q).trim()).filter(Boolean).slice(0, 30)
+    ? excludeQuestions.map((q) => String(q).trim()).filter(Boolean).slice(0, 60)
+    : [];
+  const cleanedAdaptiveTargets = Array.isArray(adaptiveTargets)
+    ? adaptiveTargets.filter((t) => t && typeof t.topic === 'string' && Number(t.questionCount) > 0).slice(0, 12)
     : [];
   const attemptNo = Math.max(1, Number(attemptNumber) || 1);
 
@@ -634,8 +656,21 @@ You MUST create brand-new, unseen questions from different angles, mechanisms, e
 Do NOT repeat, reword, or closely paraphrase ANY of these previously asked questions:\n${cleanedExclusions.map((q, i) => `${i + 1}. ${q}`).join('\n')}\n`
       : '';
 
+  const adaptiveBlock =
+    cleanedAdaptiveTargets.length > 0
+      ? `\nADAPTIVE DIFFICULTY CALIBRATION BASED ON PREVIOUS ATTEMPT:
+Follow these exact section-by-section rules:
+${cleanedAdaptiveTargets
+  .map((t, idx) =>
+    t.action === 'reinforce_same'
+      ? `${idx + 1}. [WRONG ON PREVIOUS QUIZ — KEEP SAME DIFFICULTY "${t.targetDifficulty}"] Topic "${t.topic}": Generate ~${t.questionCount} DIFFERENT, non-repeating question(s) at difficulty "${t.targetDifficulty}" (same difficulty level, fresh scenario/angle).${t.missedConcepts?.length ? ` Avoid repeating missed prompts like: ${t.missedConcepts.join(' | ')}` : ''}`
+      : `${idx + 1}. [CORRECT ON PREVIOUS QUIZ — SLIGHTLY INCREASE DIFFICULTY "${t.previousDifficulty}" -> "${t.targetDifficulty}"] Topic "${t.topic}": Generate ~${t.questionCount} fresh question(s) at higher difficulty "${t.targetDifficulty}" to push mastery further.`
+  )
+  .join('\n')}\n`
+      : '';
+
   const userPrompt = `Generate exactly ${count} high-quality questions grounded in the provided study material (Attempt #${attemptNo}).
-${exclusionBlock}
+${exclusionBlock}${adaptiveBlock}
 MANDATORY 3-STAGE PROGRESSIVE QUESTION ORDER & BLOOM'S TAXONOMY EVALUATION (apply regardless of target difficulty "${params.difficulty}"):
 1. First ${stageCounts.understanding} question(s) — stage: "Understanding" (Bloom levels: Remember / Understand):
    Design conceptual comprehension questions that only students who truly understood the underlying mechanism/concept of the topic can answer (avoid trivial keyword guessing).

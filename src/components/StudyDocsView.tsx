@@ -50,6 +50,10 @@ import {
   summarizeTopicScores,
 } from '../utils/docTopics';
 import {
+  computeAdaptiveSectionTargets,
+  dedupeNonRepeatingQuestions,
+} from '../utils/clanAndAdaptive';
+import {
   computeProgressiveStageCounts,
   computeStageBreakdown,
   formatDurationCompact,
@@ -615,12 +619,13 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
       selectedTopics.map((t) => t.id),
       topicTitles
     );
-    const priorAttemptsCount = myAllAttempts.filter((att) =>
+    const topicPriorAttempts = myAllAttempts.filter((att) =>
       selectedTopics.some((t) => attemptMatchesTopic(att, selectedDoc, t))
-    ).length;
-    const attemptNumber = priorAttemptsCount + 1;
+    );
+    const attemptNumber = topicPriorAttempts.length + 1;
 
     const qCount = Math.max(5, Math.min(30, overrideNumQuestions ?? stuNumQuestions));
+    const adaptiveTargets = computeAdaptiveSectionTargets(topicPriorAttempts, qCount);
     const modeToUse = overrideMode ?? stuPlayMode;
     const evalQuizSeconds = selectedTopics.reduce(
       (sum, t) => sum + (t.quizMinutes ?? DEFAULT_TOPIC_QUIZ_MINUTES) * 60,
@@ -654,16 +659,18 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
             params,
             sourceText: combinedSourceText,
             excludeQuestions,
+            adaptiveTargets,
             attemptNumber,
           }),
         }
       );
-      const generatedQuestions = res.data?.questions;
-      if (!res.ok || !generatedQuestions) {
+      const rawQuestions = res.data?.questions;
+      if (!res.ok || !rawQuestions) {
         setStuError(res.error || 'Could not generate quiz from selected topics.');
         setStuGenerating(false);
         return;
       }
+      const generatedQuestions = dedupeNonRepeatingQuestions(rawQuestions, excludeQuestions);
 
       const newQuiz: Quiz = {
         id: `quiz_doctopic_${Date.now()}`,

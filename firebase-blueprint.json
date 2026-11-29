@@ -120,6 +120,7 @@
         "battlePlayersCount": { "type": "integer" },
         "battleWon": { "type": "boolean" },
         "xpEarned": { "type": "integer" },
+        "facultyReview": { "type": "object" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "instituteId", "userId", "quizId", "source", "params", "score", "accuracy", "timeTakenSec", "answers", "createdAt"]
@@ -184,6 +185,7 @@
         "answers": { "type": "array" },
         "activities": { "type": "array" },
         "activitySummary": { "type": "object" },
+        "facultyReview": { "type": "object" },
         "submittedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "instituteId", "assignmentId", "userId", "status", "violations", "submittedAt"]
