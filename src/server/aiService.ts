@@ -169,7 +169,7 @@ export function validateGeneratedQuestions(
   for (let i = 0; i < raw.length; i++) {
     const item = raw[i] as Record<string, unknown>;
     if (!item || typeof item !== 'object') continue;
-    const question = typeof item.question === 'string' ? item.question.trim() : '';
+    let question = typeof item.question === 'string' ? item.question.trim() : '';
     let correctAnswer =
       typeof item.correctAnswer === 'string'
         ? item.correctAnswer.trim()
@@ -180,9 +180,34 @@ export function validateGeneratedQuestions(
       typeof item.explanation === 'string' && item.explanation.trim()
         ? item.explanation.trim()
         : 'Review the source material for details.';
-    if (!question || !correctAnswer) continue;
 
     let qType = normalizeQuestionType(item.type, fallbackParams.questionTypes[0] || 'MCQ');
+
+    const matchPairs = Array.isArray(item.matchPairs)
+      ? item.matchPairs.filter(
+          (p): p is { left: string; right: string } =>
+            Boolean(
+              p &&
+                typeof p === 'object' &&
+                typeof (p as { left?: unknown }).left === 'string' &&
+                typeof (p as { right?: unknown }).right === 'string' &&
+                (p as { left: string }).left.trim().length > 0 &&
+                (p as { right: string }).right.trim().length > 0
+            )
+        )
+      : undefined;
+
+    if (qType === 'Match the following') {
+      if (matchPairs && matchPairs.length >= 2) {
+        if (!question) question = 'Match each concept on the left with its correct description on the right.';
+        const mapping = Object.fromEntries(matchPairs.map((p) => [p.left.trim(), p.right.trim()]));
+        correctAnswer = JSON.stringify(mapping);
+      } else {
+        qType = 'Short answer';
+      }
+    }
+
+    if (!question || !correctAnswer) continue;
 
     let options = Array.isArray(item.options)
       ? item.options.filter((o): o is string => typeof o === 'string' && o.trim().length > 0)
@@ -213,21 +238,9 @@ export function validateGeneratedQuestions(
       }
       options = [];
     }
-    if (qType === 'Fill in the blank' || qType === 'Short answer') {
+    if (qType === 'Fill in the blank' || qType === 'Short answer' || qType === 'Match the following') {
       options = [];
     }
-
-    const matchPairs = Array.isArray(item.matchPairs)
-      ? item.matchPairs.filter(
-          (p): p is { left: string; right: string } =>
-            Boolean(
-              p &&
-                typeof p === 'object' &&
-                typeof (p as { left?: unknown }).left === 'string' &&
-                typeof (p as { right?: unknown }).right === 'string'
-            )
-        )
-      : undefined;
 
     const stage =
       typeof item.stage === 'string' && validStages.has(item.stage as QuestionStage)
@@ -372,8 +385,8 @@ async function callOpenAiCompatibleEndpoint(params: {
   };
 
   if (provider === 'openrouter') {
-    headers['HTTP-Referer'] = process.env.APP_URL || process.env.URL || 'https://gyan-arena.netlify.app';
-    headers['X-Title'] = 'Gyan Arena';
+    headers['HTTP-Referer'] = process.env.APP_URL || process.env.URL || 'https://kvsr-happy-learn.netlify.app';
+    headers['X-Title'] = 'KVSR HAPpy LEARN';
   }
 
   const resp = await fetch(url, {
@@ -384,22 +397,48 @@ async function callOpenAiCompatibleEndpoint(params: {
   });
 
   const rawBody = await resp.text();
+  const trimmedBody = rawBody.trim();
+  const isHtmlBody =
+    trimmedBody.startsWith('<') ||
+    /^<!doctype\s+html/i.test(trimmedBody) ||
+    /^<html[\s>]/i.test(trimmedBody);
+
   if (!resp.ok) {
     let errMsg = `HTTP ${resp.status}`;
-    try {
-      const parsedErr = JSON.parse(rawBody) as { error?: { message?: string } | string; message?: string };
-      if (typeof parsedErr.error === 'string') errMsg = parsedErr.error;
-      else if (parsedErr.error?.message) errMsg = parsedErr.error.message;
-      else if (parsedErr.message) errMsg = parsedErr.message;
-    } catch {
-      if (rawBody) errMsg = rawBody.slice(0, 240);
+    if (isHtmlBody) {
+      errMsg = `HTTP ${resp.status} HTML gateway response`;
+    } else {
+      try {
+        const parsedErr = JSON.parse(rawBody) as { error?: { message?: string } | string; message?: string };
+        if (typeof parsedErr.error === 'string') errMsg = parsedErr.error;
+        else if (parsedErr.error?.message) errMsg = parsedErr.error.message;
+        else if (parsedErr.message) errMsg = parsedErr.message;
+      } catch {
+        if (rawBody) errMsg = rawBody.slice(0, 240);
+      }
     }
     throw new Error(`${provider === 'nvidia' ? 'NVIDIA NIM' : 'OpenRouter'} (${model}): ${errMsg}`);
   }
 
-  const data = JSON.parse(rawBody) as {
+  if (isHtmlBody) {
+    throw new Error(
+      `${provider === 'nvidia' ? 'NVIDIA NIM' : 'OpenRouter'} (${model}): Upstream endpoint returned HTML instead of JSON.`
+    );
+  }
+
+  let data: {
     choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
   };
+  try {
+    data = JSON.parse(rawBody) as {
+      choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
+    };
+  } catch {
+    throw new Error(
+      `${provider === 'nvidia' ? 'NVIDIA NIM' : 'OpenRouter'} (${model}): Invalid JSON payload from provider.`
+    );
+  }
+
   const content = data.choices?.[0]?.message?.content;
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) {
@@ -537,13 +576,15 @@ export interface ApiResponsePayload {
 }
 
 export async function handleGenerateQuiz(rawBody: unknown): Promise<ApiResponsePayload> {
-  const { userId, dailyLimit, params, sourceText, fileData, isAssignedTopicQuiz } = (rawBody || {}) as {
+  const { userId, dailyLimit, params, sourceText, fileData, isAssignedTopicQuiz, excludeQuestions, attemptNumber } = (rawBody || {}) as {
     userId?: string;
     dailyLimit?: number;
     params?: QuizParams;
     sourceText?: string;
     fileData?: UploadedFileData;
     isAssignedTopicQuiz?: boolean;
+    excludeQuestions?: string[];
+    attemptNumber?: number;
   };
 
   if (!params || !params.numQuestions) {
@@ -576,36 +617,47 @@ export async function handleGenerateQuiz(rawBody: unknown): Promise<ApiResponseP
   }
 
   const count = Math.max(5, Math.min(50, Number(params.numQuestions) || 10));
-  const allowedTypesStr = (params.questionTypes?.length ? params.questionTypes : ['MCQ']).join(', ');
+  const allowedTypesStr = (params.questionTypes?.length ? params.questionTypes : ['Match the following', 'Fill in the blank', 'True/False']).join(', ');
   const stageCounts = computeProgressiveStageCounts(count);
+  const cleanedExclusions = Array.isArray(excludeQuestions)
+    ? excludeQuestions.map((q) => String(q).trim()).filter(Boolean).slice(0, 30)
+    : [];
+  const attemptNo = Math.max(1, Number(attemptNumber) || 1);
 
-  const systemPrompt = `You are an expert academic assessment creator for Gyan Arena.
+  const systemPrompt = `You are an expert academic assessment creator for KVSR HAPpy LEARN.
 Always respond with a single valid JSON object only (no markdown fences, no commentary outside JSON).`;
 
-  const userPrompt = `Generate exactly ${count} high-quality questions grounded in the provided study material.
+  const exclusionBlock =
+    cleanedExclusions.length > 0
+      ? `\nNON-REPETITION REQUIREMENT (Attempt #${attemptNo} — Fresh Evaluation Set):
+You MUST create brand-new, unseen questions from different angles, mechanisms, examples, or reasoning steps.
+Do NOT repeat, reword, or closely paraphrase ANY of these previously asked questions:\n${cleanedExclusions.map((q, i) => `${i + 1}. ${q}`).join('\n')}\n`
+      : '';
 
-MANDATORY 3-STAGE PROGRESSIVE QUESTION ORDER (apply this progression regardless of target difficulty "${params.difficulty}"):
-1. First ${stageCounts.understanding} question(s) — stage: "Understanding":
-   Design conceptual comprehension questions that only students who truly understood the underlying mechanism/concept of the topic can answer (avoid trivial memorization or keyword guessing).
-2. Next ${stageCounts.applicative} question(s) — stage: "Applicative":
+  const userPrompt = `Generate exactly ${count} high-quality questions grounded in the provided study material (Attempt #${attemptNo}).
+${exclusionBlock}
+MANDATORY 3-STAGE PROGRESSIVE QUESTION ORDER & BLOOM'S TAXONOMY EVALUATION (apply regardless of target difficulty "${params.difficulty}"):
+1. First ${stageCounts.understanding} question(s) — stage: "Understanding" (Bloom levels: Remember / Understand):
+   Design conceptual comprehension questions that only students who truly understood the underlying mechanism/concept of the topic can answer (avoid trivial keyword guessing).
+2. Next ${stageCounts.applicative} question(s) — stage: "Applicative" (Bloom level: Apply):
    Design applied, scenario-based, or multi-step reasoning questions that only students who both understood the topic deeply AND can apply it to new situations or calculations can answer.
-3. Final ${stageCounts.capability} question(s) — stage: "Capability" (must have difficulty: "Hard"):
+3. Final ${stageCounts.capability} question(s) — stage: "Capability" (must have difficulty: "Hard"; Bloom levels: Analyze / Evaluate):
    Design challenging, analytical capability-check questions that rigorously test mastery ceiling, edge cases, and multi-concept synthesis.
 
 Requirements:
 - Overall difficulty calibration: ${params.difficulty} (individual question difficulty must be "Easy", "Medium", or "Hard", with Capability-stage questions strictly set to "Hard")
-- Allowed question types: ${allowedTypesStr} (distribute selected types cleanly across the quiz)
+- Allowed question types: ${allowedTypesStr} (ensure every listed type appears cleanly across the ${count} questions when multiple types are specified)
+- Bloom's Taxonomy progression: progress naturally across Remember, Understand, Apply, Analyze, and Evaluate centered around target "${params.bloomLevel || 'Understand'}"
 - Subject: ${params.subject || 'General'}
 - Chapter: ${params.chapter || 'Core Concepts'}
 - Topic focus: ${params.topic || 'Key Concepts'}
-- Bloom's Taxonomy target: ${params.bloomLevel || 'Understand'}
 - Output language: ${params.language || 'English'}
 - For MCQ: provide 4 distinct options and set correctAnswer equal to the exact winning option string.
 - For Integers: options must be [] and correctAnswer MUST be a single exact integer string only (e.g. "42", "0", "-15") with no units, words, or decimals; include any needed unit inside the question prompt itself.
 - For True/False: options must be ["True", "False"] and correctAnswer must be "True" or "False".
-- For Fill in the blank: options must be [] and correctAnswer is the missing concise term/phrase.
+- For Fill in the blank: include a clear "_____" blank in the question, options must be [], and correctAnswer is the concise missing term/phrase (1-3 words).
 - For Short answer: options must be [] and correctAnswer is the concise model grading answer.
-- For Match the following: provide 3-4 items in matchPairs ({left, right}), options as [], and correctAnswer as a JSON string mapping left to right.
+- For Match the following: provide 3-4 distinct items in matchPairs (each { "left": "...", "right": "..." }), options must be [], and correctAnswer MUST be a JSON string mapping each left key to its exact right value.
 - Every single question MUST carry non-empty subject, chapter, topic, difficulty, stage ("Understanding" | "Applicative" | "Capability"), and bloomLevel tags.
 
 Return strictly this JSON schema:
@@ -632,6 +684,7 @@ Return strictly this JSON schema:
 Study Material:
 ${prepared.combinedText.slice(0, 30000)}`;
 
+  const temp = cleanedExclusions.length > 0 || attemptNo > 1 ? 0.55 : 0.35;
   let lastError = 'Invalid quiz JSON returned.';
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -640,7 +693,7 @@ ${prepared.combinedText.slice(0, 30000)}`;
         userPrompt,
         jsonMode: true,
         maxTokens: 6000,
-        temperature: 0.25,
+        temperature: attempt === 0 ? temp : 0.25,
         imageFile: prepared.imageFile,
         pdfFile: prepared.pdfFile,
       });
@@ -685,11 +738,17 @@ export async function handleParseDocTopics(rawBody: unknown): Promise<ApiRespons
     return { status: 400, body: { error: prepared.error } };
   }
 
-  const systemPrompt = `You are an academic curriculum architect for Gyan Arena.
+  const systemPrompt = `You are an academic curriculum architect for KVSR HAPpy LEARN.
 Always respond with a single valid JSON object only (no markdown fences, no extra prose).`;
 
-  const userPrompt = `Read the uploaded study document carefully and arrange all of its concepts into clear, structured, self-contained study topics (between 2 and 12 topics depending on length).
-Each topic will be used by teachers to assign tests and by students to study and generate unlimited practice quizzes.
+  const userPrompt = `Read the uploaded study document carefully and divide ALL of its material cleanly into Chapters and Topics (between 2 and 12 topics depending on length).
+Each topic should be structured as a focused ~20-minute deep reading module ("readMinutes": 20) followed by a ~10-minute Bloom's taxonomy evaluation quiz ("quizMinutes": 10).
+
+CRITICAL CONTENT REQUIREMENT FOR "sourceExcerpt":
+- Do NOT write a short 1-paragraph summary or abbreviated overview in "sourceExcerpt".
+- Put the COMPLETE, DETAILED, UNABRIDGED information from the uploaded PDF for that topic into "sourceExcerpt", organized cleanly into multiple readable paragraphs and subsections.
+- Preserve every definition, anatomical/physiological mechanism, pathway, classification, table/list point, formula, clinical correlation, drug/biological example, and numerical reference value from the document.
+- Every section of the uploaded document must appear in full detail across the topics so students can read the complete topic material directly without losing any facts.
 
 Context hints (if provided):
 - Suggested Title: ${title || fileData?.fileName || 'Infer from document'}
@@ -700,20 +759,23 @@ Return strictly this JSON structure:
 {
   "title": "Document title",
   "subject": "Subject name",
-  "chapter": "Chapter name",
+  "chapter": "Primary Unit or Chapter overview",
   "topics": [
     {
+      "chapterTitle": "Chapter 1: Clear chapter name",
       "title": "Clear topic title (3-10 words)",
       "summary": "Concise 2-3 sentence academic overview",
-      "keyPoints": ["Fact 1", "Fact 2", "Fact 3"],
-      "sourceExcerpt": "Rich grounded study passage (4-8 sentences) with definitions, mechanisms, and formulas",
-      "difficulty": "Easy | Medium | Hard"
+      "keyPoints": ["Key takeaway 1", "Key takeaway 2", "Key takeaway 3", "Key takeaway 4", "Key takeaway 5"],
+      "sourceExcerpt": "Complete, multi-paragraph detailed textbook/lecture content from the uploaded PDF for this topic (include all definitions, mechanisms, classifications, pathways, values, examples, and clinical notes in full detail)",
+      "difficulty": "Easy | Medium | Hard",
+      "readMinutes": 20,
+      "quizMinutes": 10
     }
   ]
 }
 
 Document Text:
-${prepared.combinedText.slice(0, 40000)}`;
+${prepared.combinedText.slice(0, 75000)}`;
 
   const docPrefix = `doc_${Date.now()}`;
   let lastError = 'Invalid topic structure returned by AI.';
@@ -723,8 +785,8 @@ ${prepared.combinedText.slice(0, 40000)}`;
         systemPrompt,
         userPrompt,
         jsonMode: true,
-        maxTokens: 5000,
-        temperature: 0.25,
+        maxTokens: 8192,
+        temperature: 0.2,
         imageFile: prepared.imageFile,
         pdfFile: prepared.pdfFile,
       });
@@ -734,15 +796,17 @@ ${prepared.combinedText.slice(0, 40000)}`;
         chapter?: string;
         topics?: unknown;
       }>(completion.text);
-      const topics: DocTopic[] = normalizeParsedTopics(parsed.topics, docPrefix);
+      const resolvedChapter = parsed.chapter?.trim() || chapter?.trim() || 'Core Unit';
+      const topics: DocTopic[] = normalizeParsedTopics(parsed.topics, docPrefix, resolvedChapter);
       if (topics.length > 0) {
         return {
           status: 200,
           body: {
             title: parsed.title?.trim() || title?.trim() || fileData?.fileName || 'Uploaded Study Document',
             subject: parsed.subject?.trim() || subject?.trim() || 'General',
-            chapter: parsed.chapter?.trim() || chapter?.trim() || 'Core Unit',
+            chapter: resolvedChapter,
             topics,
+            extractedSourceText: prepared.combinedText ? prepared.combinedText.slice(0, 120000) : undefined,
             provider: completion.provider,
             model: completion.model,
           },
@@ -768,7 +832,7 @@ export async function handleExplain(rawBody: unknown): Promise<ApiResponsePayloa
       mode?: 'simpler' | 'example';
     };
     const completion = await runAiCompletion({
-      systemPrompt: 'You are a patient, crystal-clear academic tutor on Gyan Arena.',
+      systemPrompt: 'You are a patient, crystal-clear academic tutor on KVSR HAPpy LEARN.',
       userPrompt: `Subject: ${subject || 'General'} · Chapter: ${chapter || 'Core'}
 Question: ${question}
 Student Answer: ${userAnswer || 'Not answered'}
@@ -794,35 +858,30 @@ ${
 
 export async function handleSummarize(rawBody: unknown): Promise<ApiResponsePayload> {
   try {
-    const { sourceText, fileData, subject, chapter, count } = (rawBody || {}) as {
+    const { sourceText, fileData, subject, chapter } = (rawBody || {}) as {
       sourceText?: string;
       fileData?: UploadedFileData;
       subject?: string;
       chapter?: string;
-      count?: number;
     };
     const prepared = await prepareStudyInputs(sourceText, fileData);
     if (prepared.error) {
       return { status: 400, body: { error: prepared.error } };
     }
-    const cardCount = Math.max(4, Math.min(20, Number(count) || 8));
     const completion = await runAiCompletion({
       systemPrompt: 'You are an academic study assistant. Respond with a single valid JSON object only.',
-      userPrompt: `Summarize the following study material for ${subject || 'General'} (${chapter || 'Topic'}), extract concise revision key points, and create ${cardCount} high-yield front/back flashcards for spaced repetition.
+      userPrompt: `Summarize the following study material for ${subject || 'General'} (${chapter || 'Topic'}) and extract concise high-yield revision key points.
 
 Return strictly this JSON schema:
 {
-  "summary": "Concise paragraph summary",
-  "keyPoints": ["Key point 1", "Key point 2"],
-  "flashcards": [
-    { "front": "Prompt or concept", "back": "Clear answer" }
-  ]
+  "summary": "Comprehensive academic summary",
+  "keyPoints": ["Key point 1", "Key point 2", "Key point 3"]
 }
 
 Study Material:
 ${prepared.combinedText.slice(0, 25000)}`,
       jsonMode: true,
-      maxTokens: 3000,
+      maxTokens: 2500,
       temperature: 0.3,
       imageFile: prepared.imageFile,
       pdfFile: prepared.pdfFile,
@@ -830,14 +889,12 @@ ${prepared.combinedText.slice(0, 25000)}`,
     const parsed = extractJsonObject<{
       summary?: string;
       keyPoints?: string[];
-      flashcards?: Array<{ front: string; back: string }>;
     }>(completion.text);
     return {
       status: 200,
       body: {
         summary: parsed.summary || '',
         keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints : [],
-        flashcards: Array.isArray(parsed.flashcards) ? parsed.flashcards : [],
       },
     };
   } catch (err) {
@@ -883,7 +940,7 @@ export async function handleAnalyticsInsight(rawBody: unknown): Promise<ApiRespo
       statsSummary: string;
     };
     const completion = await runAiCompletion({
-      systemPrompt: 'You are an academic performance analyst on Gyan Arena.',
+      systemPrompt: 'You are an academic performance analyst on KVSR HAPpy LEARN.',
       userPrompt: `Analyze this ${scope} performance summary for "${label}" and write a crisp 3-4 sentence diagnostic insight highlighting strengths, weak chapters, difficulty/Bloom patterns, and one concrete next teaching/study action.\n\nData:\n${statsSummary}`,
       jsonMode: false,
       maxTokens: 600,
@@ -895,43 +952,5 @@ export async function handleAnalyticsInsight(rawBody: unknown): Promise<ApiRespo
     };
   } catch (err) {
     return { status: 500, body: { error: err instanceof Error ? err.message : 'Analytics insight failed.' } };
-  }
-}
-
-export async function handleStudyPlan(rawBody: unknown): Promise<ApiResponsePayload> {
-  try {
-    const { examDate, weakTopics, subjects, dailyMinutes } = (rawBody || {}) as {
-      examDate: string;
-      weakTopics: string[];
-      subjects: string[];
-      dailyMinutes: number;
-    };
-    const completion = await runAiCompletion({
-      systemPrompt: 'You are an academic study planner. Respond with a single valid JSON object only.',
-      userPrompt: `Create a practical 7-day daily study and quiz revision schedule leading toward exam date ${examDate}.
-Subjects: ${(subjects || []).join(', ')}
-Weak topics to prioritize: ${(weakTopics || []).join(', ') || 'Balanced revision'}
-Daily available time: ${dailyMinutes || 45} minutes.
-
-Return strictly this JSON schema:
-{
-  "days": [
-    {
-      "day": 1,
-      "date": "YYYY-MM-DD",
-      "focusSubject": "Subject",
-      "focusChapter": "Chapter",
-      "tasks": ["Task 1", "Task 2"],
-      "recommendedQuizCount": 1
-    }
-  ]
-}`,
-      jsonMode: true,
-      maxTokens: 2000,
-      temperature: 0.3,
-    });
-    return { status: 200, body: extractJsonObject(completion.text) };
-  } catch (err) {
-    return { status: 500, body: { error: err instanceof Error ? err.message : 'Study plan generation failed.' } };
   }
 }

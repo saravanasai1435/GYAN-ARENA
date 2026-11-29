@@ -14,7 +14,6 @@ import {
   handleGenerateQuiz,
   handleGradeShortAnswer,
   handleParseDocTopics,
-  handleStudyPlan,
   handleSummarize,
 } from './src/server/aiService';
 
@@ -195,32 +194,42 @@ async function createServer() {
 
   // --- AI Tutor ("Explain this to me") ---
   app.post('/api/ai/explain', async (req, res) => {
-    const result = await handleExplain(req.body);
-    return res.status(result.status).json(result.body);
+    try {
+      const result = await handleExplain(req.body);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Explanation failed.' });
+    }
   });
 
-  // --- AI Summary, Key Points & Flashcards ---
+  // --- AI Summary & Key Points ---
   app.post('/api/ai/summarize', async (req, res) => {
-    const result = await handleSummarize(req.body);
-    return res.status(result.status).json(result.body);
+    try {
+      const result = await handleSummarize(req.body);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Summarization failed.' });
+    }
   });
 
   // --- AI Short-Answer Grading Suggestion ---
   app.post('/api/ai/grade-short-answer', async (req, res) => {
-    const result = await handleGradeShortAnswer(req.body);
-    return res.status(result.status).json(result.body);
+    try {
+      const result = await handleGradeShortAnswer(req.body);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Grading suggestion failed.' });
+    }
   });
 
   // --- AI Analytics Insight Summary ---
   app.post('/api/ai/analytics-insight', async (req, res) => {
-    const result = await handleAnalyticsInsight(req.body);
-    return res.status(result.status).json(result.body);
-  });
-
-  // --- AI Study Planner ---
-  app.post('/api/ai/study-plan', async (req, res) => {
-    const result = await handleStudyPlan(req.body);
-    return res.status(result.status).json(result.body);
+    try {
+      const result = await handleAnalyticsInsight(req.body);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'Analytics insight failed.' });
+    }
   });
 
   // --- Battle Room REST Endpoints ---
@@ -297,6 +306,22 @@ async function createServer() {
     return res.json({ room: serializeRoomForClient(room) });
   });
 
+  // Ensure unmatched /api/* routes and malformed JSON bodies ALWAYS return JSON, never SPA HTML
+  app.all('/api/*', (req, res) => {
+    return res.status(404).json({ error: `API endpoint not found: ${req.method} ${req.path}` });
+  });
+
+  app.use((err: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (req.path.startsWith('/api/')) {
+      const status = typeof (err as { status?: number })?.status === 'number' ? (err as { status: number }).status : 400;
+      const message = err instanceof Error ? err.message : 'API request error.';
+      return res.status(status).json({ error: message });
+    }
+    return next(err);
+  });
+
+  const server = http.createServer(app);
+
   // --- Vite / Static Frontend Serving ---
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(__dirname, 'dist', 'index.html'));
   if (isProd) {
@@ -305,15 +330,37 @@ async function createServer() {
       res.sendFile(path.join(__dirname, 'dist', 'index.html'));
     });
   } else {
+    process.env.DISABLE_HMR = 'true';
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        watch: null,
+      },
       appType: 'spa',
+    });
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result?.code) {
+          next();
+          return;
+        }
+        const patchedCode = result.code.replace(
+          'const createWebSocketModuleRunnerTransport = (options) => {',
+          'const createWebSocketModuleRunnerTransport = () => ({ async connect({ onMessage }) { onMessage({ type: "connected" }); }, disconnect() {}, send() {} });\nconst _unusedCreateWebSocketModuleRunnerTransport = (options) => {',
+        );
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.status(200).send(patchedCode);
+      } catch (err) {
+        next(err);
+      }
     });
     app.use(vite.middlewares);
   }
-
-  const server = http.createServer(app);
 
   // --- WebSocket Server for Real-Time Battle Rooms ---
   const wss = new WebSocketServer({ noServer: true });
@@ -324,8 +371,6 @@ async function createServer() {
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request, url);
       });
-    } else {
-      // Let Vite middleware or other handlers manage non-battle upgrades if any
     }
   });
 
@@ -446,7 +491,7 @@ async function createServer() {
   });
 
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Gyan Arena server listening on http://0.0.0.0:${PORT}`);
+    console.log(`KVSR HAPpy LEARN server listening on http://0.0.0.0:${PORT}`);
   });
 }
 

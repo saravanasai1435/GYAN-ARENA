@@ -18,6 +18,10 @@ import {
   computeProgressiveStageCounts,
   enforceProgressiveQuestionOrder,
   computeStageBreakdown,
+  computeBloomBreakdown,
+  generateWhereToImproveAdvice,
+  getShuffledMatchRightOptions,
+  formatDurationCompact,
   summarizeQuizActivities,
 } from './quizScoring';
 import { scheduleNextLeitnerBox, getDueFlashcards } from './leitner';
@@ -41,8 +45,23 @@ import {
   getAttemptsForStudyDoc,
   summarizeTopicScores,
   normalizeParsedTopics,
+  groupDocTopicsByChapter,
+  extractPreviouslyAskedQuestions,
+  computeStudentCurriculumProgress,
+  computeAllStudentsTopicProgress,
 } from './docTopics';
-import type { Attempt, Flashcard, Quiz, StudyDoc } from '../types';
+import {
+  buildGlobalLeaderboard,
+  buildLeaderboardRecordForUser,
+  computeAttemptXpGain,
+  computeLevelProgress,
+  computeStudentLevelingSummary,
+  computeUnlockedLevelBadges,
+  isBattleWinAttempt,
+} from './leveling';
+import { looksLikeHtmlResponse, parseJsonResponseSafe, toNetlifyFunctionFallbackUrl } from './safeJson';
+import netlifyApiHandler from '../../netlify/functions/api';
+import type { Attempt, AttemptAnswer, Flashcard, LeaderboardEntry, Quiz, StudyDoc, UserProfile } from '../types';
 
 test('generateStudentId formats INSTCODE-YYYY-0001 cleanly', () => {
   assert.equal(generateStudentId('nis', 2026, 1), 'NIS-2026-0001');
@@ -663,5 +682,738 @@ test('NVIDIA NIM & OpenRouter AI helpers extract JSON, route providers, and vali
   assert.equal(validated[2].difficulty, 'Hard');
 });
 
+test('isBattleWinAttempt detects genuine multiplayer battle victories', () => {
+  assert.equal(
+    isBattleWinAttempt({ source: 'battle', battleWon: true, battleRank: 1, battlePlayersCount: 3, score: 120 }),
+    true
+  );
+  assert.equal(
+    isBattleWinAttempt({ source: 'battle', battleRank: 1, battlePlayersCount: 4, score: 90 }),
+    true
+  );
+  assert.equal(
+    isBattleWinAttempt({ source: 'battle', battleRank: 2, battlePlayersCount: 4, score: 85 }),
+    false
+  );
+  assert.equal(
+    isBattleWinAttempt({ source: 'battle', battleRank: 1, battlePlayersCount: 1, score: 50 }),
+    false
+  );
+  assert.equal(
+    isBattleWinAttempt({ source: 'battle', battleRank: 1, battlePlayersCount: 3, score: 0 }),
+    false
+  );
+  assert.equal(
+    isBattleWinAttempt({ source: 'self', battleWon: true, battleRank: 1, battlePlayersCount: 2, score: 100 }),
+    false
+  );
+});
 
+function makeAttemptAnswers(prefix: string, count: number, correctCount: number): AttemptAnswer[] {
+  return Array.from({ length: count }, (_, i) => ({
+    questionId: `${prefix}-${i}`,
+    selectedAnswer: 'A',
+    correct: i < correctCount,
+    timeSpentSec: 9,
+    subject: 'Pharmaceutics',
+    chapter: 'Unit 1',
+    topic: 'Dosage Forms',
+    difficulty: 'Medium',
+    bloomLevel: 'Understand',
+    type: 'MCQ',
+  }));
+}
 
+test('computeAttemptXpGain rewards quiz accuracy mastery and battle podium finishes', () => {
+  const perfectQuizXp = computeAttemptXpGain({
+    source: 'self',
+    accuracy: 100,
+    score: 5,
+    answers: makeAttemptAnswers('q', 5, 5),
+  });
+  assert.equal(perfectQuizXp, 110);
+
+  const battleWinXp = computeAttemptXpGain({
+    source: 'battle',
+    accuracy: 80,
+    score: 250,
+    battleRank: 1,
+    battlePlayersCount: 4,
+    battleWon: true,
+    answers: makeAttemptAnswers('bq', 5, 4),
+  });
+  assert.equal(battleWinXp, 232);
+
+  const battleThirdXp = computeAttemptXpGain({
+    source: 'battle',
+    accuracy: 60,
+    score: 120,
+    battleRank: 3,
+    battlePlayersCount: 4,
+    battleWon: false,
+    answers: makeAttemptAnswers('bq3', 5, 3),
+  });
+  assert.equal(battleThirdXp, 94);
+
+  assert.equal(
+    computeAttemptXpGain({
+      source: 'self',
+      accuracy: 50,
+      score: 1,
+      answers: [],
+      xpEarned: 345,
+    }),
+    345
+  );
+});
+
+test('computeLevelProgress calculates level tiers, XP into level, and progress percentages', () => {
+  const start = computeLevelProgress(0);
+  assert.equal(start.level, 1);
+  assert.equal(start.title, 'Initiate');
+  assert.equal(start.xpIntoLevel, 0);
+  assert.equal(start.xpRequiredForLevel, 150);
+  assert.equal(start.xpToNextLevel, 150);
+  assert.equal(start.progressPercent, 0);
+
+  const midpoint = computeLevelProgress(75);
+  assert.equal(midpoint.level, 1);
+  assert.equal(midpoint.progressPercent, 50);
+
+  const levelTwo = computeLevelProgress(150);
+  assert.equal(levelTwo.level, 2);
+  assert.equal(levelTwo.title, 'Apprentice');
+  assert.equal(levelTwo.xpIntoLevel, 0);
+  assert.equal(levelTwo.xpToNextLevel, 200);
+  assert.equal(levelTwo.progressPercent, 0);
+
+  const apex = computeLevelProgress(6600);
+  assert.equal(apex.level, 11);
+  assert.equal(apex.title, 'Apex Laureate');
+  assert.equal(apex.xpIntoLevel, 0);
+  assert.equal(apex.xpToNextLevel, 1400);
+});
+
+test('computeStudentLevelingSummary aggregates quiz performance and battle wins accurately', () => {
+  const baseParams = {
+    numQuestions: 5,
+    difficulty: 'Mixed' as const,
+    questionTypes: ['MCQ' as const],
+    subject: 'Pharmaceutics',
+    chapter: 'Unit 1',
+    topic: 'Dosage Forms',
+    bloomLevel: 'Understand' as const,
+    timerMode: 'none' as const,
+    timerSeconds: 0,
+    negativeMarking: false,
+    negativeValue: 0,
+    language: 'English' as const,
+  };
+
+  const attempts: Attempt[] = [
+    {
+      id: 'att-q1',
+      instituteId: 'inst-1',
+      instituteAdminUid: 'admin-1',
+      userId: 'stu-1',
+      quizId: 'quiz-1',
+      quizTitle: 'Dosage Forms Practice',
+      source: 'self',
+      mode: 'practice',
+      params: baseParams,
+      score: 5,
+      maxScore: 5,
+      accuracy: 100,
+      timeTakenSec: 45,
+      answers: makeAttemptAnswers('q', 5, 5),
+      xpEarned: 110,
+      createdAt: '2026-11-28T08:00:00.000Z',
+    },
+    {
+      id: 'att-b1',
+      instituteId: 'inst-1',
+      instituteAdminUid: 'admin-1',
+      userId: 'stu-1',
+      quizId: 'quiz-2',
+      quizTitle: 'Arena Battle: Dosage Forms',
+      source: 'battle',
+      mode: 'battle',
+      params: baseParams,
+      score: 300,
+      maxScore: 5,
+      accuracy: 80,
+      timeTakenSec: 30,
+      answers: makeAttemptAnswers('b', 5, 4),
+      battleRank: 1,
+      battlePlayersCount: 3,
+      battleWon: true,
+      xpEarned: 232,
+      createdAt: '2026-11-28T08:15:00.000Z',
+    },
+  ];
+
+  const summary = computeStudentLevelingSummary(120, attempts, 0);
+  assert.equal(summary.quizXp, 110);
+  assert.equal(summary.battleXp, 232);
+  assert.equal(summary.totalXp, 342);
+  assert.equal(summary.quizAttemptsCount, 1);
+  assert.equal(summary.battlePlayed, 1);
+  assert.equal(summary.battleWins, 1);
+  assert.equal(summary.avgAccuracy, 90);
+  assert.equal(summary.highAccuracyCount, 2);
+  assert.equal(summary.levelProgress.level, 2);
+  assert.equal(summary.levelProgress.title, 'Apprentice');
+  assert.equal(summary.levelProgress.xpToNextLevel, 8);
+
+  const badges = computeUnlockedLevelBadges(['First Victory'], summary, { accuracy: 100 });
+  assert.deepEqual(badges, ['First Victory', 'Perfect Score']);
+
+  const highSummary = computeStudentLevelingSummary(1150, attempts, 3);
+  const highBadges = computeUnlockedLevelBadges([], highSummary);
+  assert.equal(highBadges.includes('First Victory'), true);
+  assert.equal(highBadges.includes('Arena Champion'), true);
+  assert.equal(highBadges.includes('Level 5 Scholar'), true);
+  assert.equal(highBadges.includes('Scholar 1K'), true);
+});
+
+test('Bloom breakdown, where-to-improve advice, Match shuffling, and duration formatting work cleanly', () => {
+  const answers: AttemptAnswer[] = [
+    {
+      questionId: 'b1',
+      questionText: 'Define isotonicity',
+      selectedAnswer: 'Same osmotic pressure',
+      correctAnswer: 'Same osmotic pressure',
+      correct: true,
+      timeSpentSec: 15,
+      subject: 'Pharmaceutics',
+      chapter: 'Ch 1',
+      topic: 'Solutions',
+      difficulty: 'Easy',
+      stage: 'Understanding',
+      bloomLevel: 'Remember',
+      type: 'True/False',
+    },
+    {
+      questionId: 'b2',
+      questionText: 'Evaluate clinical buffering failure',
+      selectedAnswer: 'Wrong',
+      correctAnswer: 'pH drift',
+      correct: false,
+      timeSpentSec: 40,
+      subject: 'Pharmaceutics',
+      chapter: 'Ch 1',
+      topic: 'Solutions',
+      difficulty: 'Hard',
+      stage: 'Capability',
+      bloomLevel: 'Evaluate',
+      type: 'Fill in the blank',
+    },
+  ];
+
+  const bloom = computeBloomBreakdown(answers);
+  assert.equal(bloom.find((b) => b.bloomLevel === 'Remember')?.accuracy, 100);
+  assert.equal(bloom.find((b) => b.bloomLevel === 'Evaluate')?.accuracy, 0);
+
+  const advice = generateWhereToImproveAdvice(answers);
+  assert.equal(advice.weakBlooms[0].bloomLevel, 'Evaluate');
+  assert.equal(advice.suggestions.some((s) => s.includes('Evaluate')), true);
+
+  const pairs = [
+    { left: 'Item 1', right: 'Def A' },
+    { left: 'Item 2', right: 'Def B' },
+    { left: 'Item 3', right: 'Def C' },
+  ];
+  const shuffled = getShuffledMatchRightOptions('q_match_1', pairs);
+  assert.equal(shuffled.length, 3);
+  assert.deepEqual([...shuffled].sort(), ['Def A', 'Def B', 'Def C']);
+  assert.notDeepEqual(shuffled, ['Def A', 'Def B', 'Def C']);
+
+  assert.equal(formatDurationCompact(45), '45s');
+  assert.equal(formatDurationCompact(125), '2m 5s');
+  assert.equal(formatDurationCompact(1200), '20m');
+});
+
+test('Chapters, 20m/10m timing defaults, non-repeating questions, student curriculum & staff progress compute accurately', () => {
+  const normalized = normalizeParsedTopics(
+    [
+      {
+        chapterTitle: 'Chapter 1: Cell Biology',
+        title: 'Mitochondria & ATP',
+        summary: 'Cellular respiration',
+        keyPoints: ['Inner membrane ETC'],
+        sourceExcerpt: 'Detailed mitochondrial notes',
+        difficulty: 'Medium',
+      },
+      {
+        chapterTitle: 'Chapter 2: Tissues',
+        title: 'Epithelial Lining',
+        summary: 'Protection & absorption',
+        keyPoints: ['Tight junctions'],
+        sourceExcerpt: 'Detailed tissue notes',
+        difficulty: 'Easy',
+        readMinutes: 20,
+        quizMinutes: 10,
+      },
+    ],
+    'doc_ch'
+  );
+  assert.equal(normalized.length, 2);
+  assert.equal(normalized[0].chapterTitle, 'Chapter 1: Cell Biology');
+  assert.equal(normalized[0].readMinutes, 20);
+  assert.equal(normalized[0].quizMinutes, 10);
+
+  const doc: StudyDoc = {
+    id: 'doc_ch',
+    instituteId: 'i1',
+    instituteAdminUid: 'adm',
+    uploadedBy: 't1',
+    uploadedByName: 'Prof. Kumar',
+    title: 'HAP Chapters 1 & 2',
+    fileName: 'hap.pdf',
+    fileType: 'application/pdf',
+    subject: 'HAP-I',
+    chapter: 'Foundations',
+    batchIds: ['b1'],
+    published: true,
+    topics: normalized,
+    createdAt: '2026-11-28T08:00:00Z',
+  };
+
+  const chapters = groupDocTopicsByChapter(doc);
+  assert.equal(chapters.length, 2);
+  assert.equal(chapters[0].chapterTitle, 'Chapter 1: Cell Biology');
+  assert.equal(chapters[1].chapterTitle, 'Chapter 2: Tissues');
+
+  const baseParams: Quiz['params'] = {
+    numQuestions: 6,
+    difficulty: 'Mixed',
+    questionTypes: ['Match the following', 'Fill in the blank', 'True/False'],
+    subject: 'HAP-I',
+    chapter: 'Foundations',
+    topic: 'Mitochondria & ATP',
+    bloomLevel: 'Understand',
+    timerMode: 'total',
+    timerSeconds: 600,
+    negativeMarking: false,
+    negativeValue: 0,
+    language: 'English',
+  };
+
+  const attempts: Attempt[] = [
+    {
+      id: 'att_fail',
+      instituteId: 'i1',
+      instituteAdminUid: 'adm',
+      userId: 'stu_a',
+      quizId: 'q1',
+      quizTitle: 'Eval 1',
+      source: 'doc_topic',
+      mode: 'exam',
+      docId: 'doc_ch',
+      topicIds: ['doc_ch_t_1'],
+      topicTitles: ['Mitochondria & ATP'],
+      params: baseParams,
+      score: 2,
+      maxScore: 6,
+      accuracy: 33,
+      timeTakenSec: 420,
+      readingTimeSec: 1180,
+      attemptNumber: 1,
+      answers: [
+        {
+          questionId: 'q1a',
+          questionText: 'Where does the Krebs cycle occur?',
+          selectedAnswer: 'Cytosol',
+          correctAnswer: 'Mitochondrial matrix',
+          correct: false,
+          timeSpentSec: 30,
+          subject: 'HAP-I',
+          chapter: 'Foundations',
+          topic: 'Mitochondria & ATP',
+          difficulty: 'Medium',
+          bloomLevel: 'Remember',
+          type: 'Fill in the blank',
+        },
+      ],
+      createdAt: '2026-11-28T08:10:00Z',
+    },
+    {
+      id: 'att_pass',
+      instituteId: 'i1',
+      instituteAdminUid: 'adm',
+      userId: 'stu_a',
+      quizId: 'q2',
+      quizTitle: 'Eval 2',
+      source: 'doc_topic',
+      mode: 'exam',
+      docId: 'doc_ch',
+      topicIds: ['doc_ch_t_1'],
+      topicTitles: ['Mitochondria & ATP'],
+      params: baseParams,
+      score: 5,
+      maxScore: 6,
+      accuracy: 83,
+      timeTakenSec: 360,
+      readingTimeSec: 300,
+      attemptNumber: 2,
+      answers: [
+        {
+          questionId: 'q2a',
+          questionText: 'Match complex I-IV inhibitors with targets',
+          selectedAnswer: '{}',
+          correctAnswer: '{}',
+          correct: true,
+          timeSpentSec: 45,
+          subject: 'HAP-I',
+          chapter: 'Foundations',
+          topic: 'Mitochondria & ATP',
+          difficulty: 'Hard',
+          bloomLevel: 'Analyze',
+          type: 'Match the following',
+        },
+      ],
+      createdAt: '2026-11-28T08:30:00Z',
+    },
+  ];
+
+  const prevQs = extractPreviouslyAskedQuestions(attempts, 'doc_ch', ['doc_ch_t_1'], ['Mitochondria & ATP']);
+  assert.deepEqual(prevQs, [
+    'Where does the Krebs cycle occur?',
+    'Match complex I-IV inhibitors with targets',
+  ]);
+
+  const stuSummary = computeStudentCurriculumProgress([doc], attempts, 'stu_a');
+  assert.equal(stuSummary.totalTopics, 2);
+  assert.equal(stuSummary.completedTopics, 1);
+  assert.equal(stuSummary.uncompletedTopics, 1);
+  assert.equal(stuSummary.completionPercent, 50);
+  assert.equal(stuSummary.totalAttempts, 2);
+  assert.equal(stuSummary.avgAccuracy, 58);
+  assert.equal(stuSummary.totalTimeTakenSec, 780);
+  assert.equal(stuSummary.totalReadingTimeSec, 1480);
+
+  assert.equal(stuSummary.perTopic[0].completed, true);
+  assert.equal(stuSummary.perTopic[0].status, 'completed');
+  assert.equal(stuSummary.perTopic[0].attemptsCount, 2);
+  assert.equal(stuSummary.perTopic[0].attemptsToComplete, 2);
+  assert.equal(stuSummary.perTopic[1].completed, false);
+  assert.equal(stuSummary.perTopic[1].status, 'not_started');
+
+  const staffRows = computeAllStudentsTopicProgress(
+    [doc],
+    [
+      {
+        uid: 'stu_a',
+        role: 'student',
+        instituteId: 'i1',
+        instituteAdminUid: 'adm',
+        fullName: 'Student A',
+        email: 'a@test.local',
+        studentId: 'KVSR-2026-0001',
+        batchIds: ['b1'],
+        displayName: 'StuA',
+        onboardingComplete: true,
+        streak: 1,
+        xp: 0,
+        badges: [],
+        disabled: false,
+        createdAt: '2026-11-28T00:00:00Z',
+      },
+      {
+        uid: 'stu_b',
+        role: 'student',
+        instituteId: 'i1',
+        instituteAdminUid: 'adm',
+        fullName: 'Student B',
+        email: 'b@test.local',
+        studentId: 'KVSR-2026-0002',
+        batchIds: ['b1'],
+        displayName: 'StuB',
+        onboardingComplete: true,
+        streak: 0,
+        xp: 0,
+        badges: [],
+        disabled: false,
+        createdAt: '2026-11-28T00:00:00Z',
+      },
+    ],
+    attempts
+  );
+  assert.equal(staffRows.length, 2);
+  assert.equal(staffRows[0].completedTopics, 1);
+  assert.equal(staffRows[0].status, 'in_progress');
+  assert.equal(staffRows[1].completedTopics, 0);
+  assert.equal(staffRows[1].status, 'not_started');
+});
+
+test('safeJson catches <!doctype html> payloads without throwing Unexpected token < error', () => {
+  assert.equal(looksLikeHtmlResponse('<!doctype html><html><body>SPA</body></html>'), true);
+  assert.equal(looksLikeHtmlResponse('   <html><body>502 Bad Gateway</body></html>'), true);
+  assert.equal(looksLikeHtmlResponse('{"ok":true}'), false);
+
+  const htmlRes = parseJsonResponseSafe('<!doctype html><html><head></head></html>', 200, true);
+  assert.equal(htmlRes.ok, false);
+  assert.equal(htmlRes.data, null);
+  assert.ok(htmlRes.error?.includes('HTML page instead of JSON'));
+
+  const okJson = parseJsonResponseSafe<{ rooms: string[] }>('{"rooms":["A"]}', 200, true);
+  assert.equal(okJson.ok, true);
+  assert.deepEqual(okJson.data?.rooms, ['A']);
+
+  const errJson = parseJsonResponseSafe('{"error":"Rate limit reached"}', 429, false);
+  assert.equal(errJson.ok, false);
+  assert.equal(errJson.status, 429);
+  assert.equal(errJson.error, 'Rate limit reached');
+
+  const emptyRes = parseJsonResponseSafe('   ', 500, false);
+  assert.equal(emptyRes.ok, false);
+  assert.ok(emptyRes.error?.includes('500'));
+});
+
+test('buildGlobalLeaderboard ranks top performers by quiz + battle XP globally and across scopes', () => {
+  const mkStu = (uid: string, name: string, batchId: string, xp = 0, battleWins = 0, disabled = false): UserProfile => ({
+    uid,
+    role: 'student',
+    instituteId: 'inst_1',
+    instituteAdminUid: 'adm_1',
+    studentId: `KVSR-2026-000${uid.slice(-1)}`,
+    fullName: name,
+    displayName: name,
+    avatarColor: '#1E40AF',
+    onboardingComplete: true,
+    disabled,
+    batchIds: [batchId],
+    xp,
+    streak: 0,
+    battleWins,
+    badges: [],
+    createdAt: '2026-11-28T00:00:00Z',
+  });
+
+  const baseParams: Quiz['params'] = {
+    numQuestions: 5,
+    difficulty: 'Medium',
+    questionTypes: ['MCQ'],
+    subject: 'Pharmaceutics',
+    chapter: 'Ch 1',
+    topic: 'Dosage Forms',
+    bloomLevel: 'Understand',
+    timerMode: 'none',
+    timerSeconds: 0,
+    negativeMarking: false,
+    negativeValue: 0,
+    language: 'English',
+  };
+
+  const stu1 = mkStu('s1', 'Tejeswar', 'b_1');
+  const stu2 = mkStu('s2', 'Keerthana', 'b_2');
+  const stu3 = mkStu('s3', 'Fayaz', 'b_1');
+  const disabledStu = mkStu('s4', 'DisabledUser', 'b_1', 9999, 0, true);
+
+  const attempts: Attempt[] = [
+    {
+      id: 'att_quiz_s1',
+      instituteId: 'inst_1',
+      instituteAdminUid: 'adm_1',
+      userId: 's1',
+      quizId: 'q1',
+      quizTitle: 'Quiz 1',
+      source: 'self',
+      mode: 'practice',
+      params: baseParams,
+      score: 5,
+      maxScore: 5,
+      accuracy: 100,
+      timeTakenSec: 60,
+      answers: Array.from({ length: 5 }, (_, i) => ({
+        questionId: `q${i}`,
+        selectedAnswer: 'A',
+        correct: true,
+        timeSpentSec: 10,
+        subject: 'Pharmaceutics',
+        chapter: 'Ch 1',
+        topic: 'Dosage',
+        difficulty: 'Medium',
+        bloomLevel: 'Understand',
+        type: 'MCQ',
+      })),
+      xpEarned: 110,
+      createdAt: '2026-11-28T10:00:00Z',
+    },
+    {
+      id: 'att_battle_s2',
+      instituteId: 'inst_1',
+      instituteAdminUid: 'adm_1',
+      userId: 's2',
+      quizId: 'q1',
+      quizTitle: 'Battle 1',
+      source: 'battle',
+      mode: 'battle',
+      params: baseParams,
+      score: 600,
+      maxScore: 750,
+      accuracy: 80,
+      timeTakenSec: 45,
+      answers: [],
+      battleRank: 1,
+      battlePlayersCount: 4,
+      battleWon: true,
+      xpEarned: 240,
+      createdAt: '2026-11-28T11:00:00Z',
+    },
+  ];
+
+  const remoteEntries: LeaderboardEntry[] = [
+    {
+      uid: 'remote_99',
+      instituteId: 'inst_other',
+      instituteCode: 'NIPER',
+      displayName: 'Ananya_NIPER',
+      avatarColor: '#0F766E',
+      batchIds: ['b_ext'],
+      totalXp: 520,
+      quizXp: 300,
+      battleXp: 220,
+      quizCount: 3,
+      battlePlayed: 2,
+      battleWins: 1,
+      avgAccuracy: 92,
+      level: 3,
+      levelTitle: 'Practitioner',
+      isPublic: true,
+      updatedAt: '2026-11-28T12:00:00Z',
+    },
+  ];
+
+  const globalBoard = buildGlobalLeaderboard([stu1, stu2, stu3, disabledStu], attempts, {
+    currentUserId: 's3',
+    currentUserBatchIds: ['b_1'],
+    instituteCode: 'KVSR',
+    remoteEntries,
+    scope: 'global',
+  });
+
+  // Disabled student excluded; remote_99 (#1 520XP), s2 (#2 240XP), s1 (#3 110XP), s3 (#4 0XP)
+  assert.equal(globalBoard.totalRankedStudents, 4);
+  assert.equal(globalBoard.activePerformersCount, 3);
+  assert.deepEqual(
+    globalBoard.entries.map((e) => `${e.rank}:${e.uid}:${e.totalXp}`),
+    ['1:remote_99:520', '2:s2:240', '3:s1:110', '4:s3:0']
+  );
+  assert.equal(globalBoard.entries[1].battleXp, 240);
+  assert.equal(globalBoard.entries[1].battleWins, 1);
+  assert.equal(globalBoard.entries[2].quizXp, 110);
+  assert.equal(globalBoard.currentUserEntry?.rank, 4);
+  assert.equal(globalBoard.currentUserEntry?.isCurrentUser, true);
+
+  // Searching preserves true global rank
+  const searched = buildGlobalLeaderboard([stu1, stu2, stu3], attempts, {
+    currentUserId: 's3',
+    remoteEntries,
+    searchQuery: 'Tejeswar',
+  });
+  assert.equal(searched.entries.length, 1);
+  assert.equal(searched.entries[0].rank, 3);
+
+  // Batch scope filters to current student's batch
+  const batchBoard = buildGlobalLeaderboard([stu1, stu2, stu3], attempts, {
+    currentUserId: 's3',
+    currentUserBatchIds: ['b_1'],
+    remoteEntries,
+    scope: 'batch',
+  });
+  assert.deepEqual(
+    batchBoard.entries.map((e) => e.uid),
+    ['s1', 's3']
+  );
+
+  // LeaderboardRecord serialization includes combined quiz + battle XP
+  const lbRecord = buildLeaderboardRecordForUser(stu2, attempts, 'KVSR');
+  assert.equal(lbRecord.totalXp, 240);
+  assert.equal(lbRecord.battleXp, 240);
+  assert.equal(lbRecord.battleWins, 1);
+  assert.equal(lbRecord.isPublic, true);
+});
+
+test('KVSR HAPpy LEARN seed & normalizeParsedTopics preserve complete multi-paragraph PDF study notes', () => {
+  const longSection = Array.from(
+    { length: 45 },
+    (_, i) => `Paragraph ${i + 1}: Pharmacopoeial mechanism, concentration step, and clinical correlation for B.Pharm review.`
+  ).join('\n\n');
+  assert.ok(longSection.length > 4000);
+
+  const normalized = normalizeParsedTopics(
+    [
+      {
+        chapterTitle: 'Chapter 1: Comprehensive Notes',
+        title: 'Complete Unabridged PDF Topic',
+        summary: 'Detailed lecture overview.',
+        keyPoints: Array.from({ length: 10 }, (_, i) => `Key Point ${i + 1}`),
+        sourceExcerpt: longSection,
+        difficulty: 'Medium',
+      },
+    ],
+    'doc_full'
+  );
+  assert.equal(normalized.length, 1);
+  assert.ok(normalized[0].sourceExcerpt.length > 4000);
+  assert.equal(normalized[0].sourceExcerpt, longSection);
+  assert.equal(normalized[0].keyPoints.length, 10);
+
+  const seed = createDemoSeedData();
+  assert.equal(seed.flashcards.length, 0);
+  assert.equal(seed.bookmarks.length, 0);
+  assert.ok(seed.studyDocs.length >= 2);
+  for (const doc of seed.studyDocs) {
+    assert.ok((doc.fullSourceText || '').length > 3500, `Expected fullSourceText for ${doc.id}`);
+    for (const topic of doc.topics) {
+      assert.ok(topic.sourceExcerpt.length > 1500, `Expected detailed sourceExcerpt for ${topic.id}`);
+      assert.equal(topic.sourceExcerpt.includes('\n\n'), true);
+    }
+  }
+});
+
+test('Netlify function routing & safeJson fallback prevent HTML responses on /api/* calls', async () => {
+  assert.equal(
+    toNetlifyFunctionFallbackUrl('/api/ai/generate-quiz'),
+    '/.netlify/functions/api/ai/generate-quiz'
+  );
+  assert.equal(
+    toNetlifyFunctionFallbackUrl('/api/battle/rooms?instituteId=inst_1'),
+    '/.netlify/functions/api/battle/rooms?instituteId=inst_1'
+  );
+  assert.equal(toNetlifyFunctionFallbackUrl('https://example.com/api/health'), null);
+
+  const healthRes = await netlifyApiHandler(
+    new Request('https://kvsr-happy-learn.netlify.app/.netlify/functions/api/health')
+  );
+  assert.equal(healthRes.status, 200);
+  const healthJson = (await healthRes.json()) as { ok: boolean; runtime: string };
+  assert.equal(healthJson.ok, true);
+  assert.equal(healthJson.runtime, 'netlify-function');
+
+  const nfSplatRes = await netlifyApiHandler(
+    new Request('https://kvsr-happy-learn.netlify.app/.netlify/functions/api/ai/parse-doc-topics', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+  );
+  assert.equal(nfSplatRes.status, 400);
+  const nfSplatJson = (await nfSplatRes.json()) as { error: string };
+  assert.ok(nfSplatJson.error.length > 0);
+
+  const origUriRes = await netlifyApiHandler(
+    new Request('https://kvsr-happy-learn.netlify.app/.netlify/functions/api', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-nf-original-uri': '/api/ai/generate-quiz',
+      },
+      body: JSON.stringify({}),
+    })
+  );
+  assert.equal(origUriRes.status, 400);
+  const origUriJson = (await origUriRes.json()) as { error: string };
+  assert.equal(origUriJson.error, 'Quiz parameters are required.');
+});

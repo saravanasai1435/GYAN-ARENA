@@ -40,6 +40,7 @@ import type {
   BookmarkItem,
   Flashcard,
   Institute,
+  LeaderboardEntry,
   NotificationItem,
   QuestionBankItem,
   Quiz,
@@ -56,6 +57,13 @@ import {
   studentIdToSyntheticEmail,
 } from '../utils/idGenerator';
 import type { CsvStudentRow } from '../utils/csvAndExport';
+import {
+  buildLeaderboardRecordForUser,
+  computeAttemptXpGain,
+  computeStudentLevelingSummary,
+  computeUnlockedLevelBadges,
+  isBattleWinAttempt,
+} from '../utils/leveling';
 import { buildStudyActivityMap, computeStreakInsights } from '../utils/streakCalendar';
 
 export interface ToastMessage {
@@ -87,6 +95,7 @@ interface AppContextValue {
   notifications: NotificationItem[];
   bookmarks: BookmarkItem[];
   studyDocs: StudyDoc[];
+  leaderboardEntries: LeaderboardEntry[];
   toasts: ToastMessage[];
   showTour: boolean;
   dismissTour: () => void;
@@ -164,9 +173,9 @@ interface AppContextValue {
   deleteStudyDoc: (docId: string) => Promise<void>;
 }
 
-const DEMO_STORAGE_KEY = 'gyan_arena_demo_v3';
-const THEME_STORAGE_KEY = 'gyan_arena_theme';
-const SESSION_USER_KEY = 'gyan_arena_demo_user';
+const DEMO_STORAGE_KEY = 'kvsr_happy_learn_demo_v4';
+const THEME_STORAGE_KEY = 'kvsr_happy_learn_theme';
+const SESSION_USER_KEY = 'kvsr_happy_learn_demo_user';
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -222,6 +231,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
   const [showTour, setShowTour] = useState(false);
+  const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Apply Tailwind dark class cleanly on <html>
@@ -249,8 +259,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
     try {
-      localStorage.setItem('gyan_arena_offline_quizzes', JSON.stringify(data.quizzes));
-      localStorage.setItem('gyan_arena_offline_flashcards', JSON.stringify(data.flashcards));
+      localStorage.setItem('kvsr_happy_learn_offline_quizzes', JSON.stringify(data.quizzes));
     } catch {
       // ignore
     }
@@ -404,11 +413,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         query(collection(db, 'attempts'), where('userId', '==', me.uid)),
         (items) => setData((p) => ({ ...p, attempts: items }))
       );
-      listenCollection<Flashcard>(
-        'flashcards',
-        query(collection(db, 'flashcards'), where('userId', '==', me.uid)),
-        (items) => setData((p) => ({ ...p, flashcards: items }))
-      );
       listenCollection<NotificationItem>(
         'notifications',
         query(collection(db, 'notifications'), where('userId', '==', me.uid)),
@@ -420,6 +424,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         (items) => setData((p) => ({ ...p, studyDocs: items }))
       );
     }
+
+    // Public global leaderboard standings (non-PII) visible to signed-in users
+    listenCollection<LeaderboardEntry>(
+      'leaderboard',
+      query(collection(db, 'leaderboard'), where('isPublic', '==', true)),
+      (items) => setLeaderboardEntries(items)
+    );
 
     return () => {
       unsubs.forEach((u) => u());
@@ -774,11 +785,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           onboardingComplete: true,
           lastDisplayNameChangeAt: updated.lastDisplayNameChangeAt,
         });
+        if (updated.role === 'student') {
+          const lbEntry = buildLeaderboardRecordForUser(updated, data.attempts, data.institute.code);
+          await setDoc(doc(db, 'leaderboard', updated.uid), lbEntry).catch(() => {});
+        }
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `users/${currentUser.uid}`);
       }
     }
-    addToast('success', 'Welcome to Gyan Arena! Your profile is now active.');
+    addToast('success', 'Welcome to KVSR HAPpy LEARN! Your profile is now active.');
     return { ok: true };
   };
 
@@ -841,6 +856,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           preferredLanguage: updated.preferredLanguage,
           lastDisplayNameChangeAt: updated.lastDisplayNameChangeAt,
         });
+        if (updated.role === 'student') {
+          const lbEntry = buildLeaderboardRecordForUser(updated, data.attempts, data.institute.code);
+          await setDoc(doc(db, 'leaderboard', updated.uid), lbEntry).catch(() => {});
+        }
       } catch (err) {
         handleFirestoreError(err, OperationType.UPDATE, `users/${currentUser.uid}`);
       }
@@ -1153,27 +1172,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const recordAttempt = async (attempt: Attempt) => {
-    const xpGain = Math.max(10, Math.round(attempt.accuracy * 0.5) + attempt.answers.length * 5);
+    const xpGain = computeAttemptXpGain(attempt);
+    const enrichedAttempt: Attempt =
+      typeof attempt.xpEarned === 'number' ? attempt : { ...attempt, xpEarned: xpGain };
+    const wonBattle = isBattleWinAttempt(enrichedAttempt);
+
     setData((prev) => {
-      const nextAttempts = [attempt, ...prev.attempts];
-      const activityMap = buildStudyActivityMap(nextAttempts, prev.flashcards, attempt.userId);
+      const nextAttempts = [enrichedAttempt, ...prev.attempts];
+      const activityMap = buildStudyActivityMap(nextAttempts, prev.flashcards, enrichedAttempt.userId);
       const streakInsights = computeStreakInsights(activityMap, 0);
       return {
         ...prev,
         attempts: nextAttempts,
         users: prev.users.map((u) => {
-          if (u.uid !== attempt.userId) return u;
+          if (u.uid !== enrichedAttempt.userId) return u;
+          const userAttempts = nextAttempts.filter((a) => a.userId === u.uid);
           const nextXp = u.xp + xpGain;
+          const nextBattleWins = (u.battleWins ?? 0) + (wonBattle ? 1 : 0);
           const nextStreak = streakInsights.currentStreak;
-          const badges = [...u.badges];
-          if (attempt.accuracy === 100 && !badges.includes('Perfect Score')) badges.push('Perfect Score');
-          if (nextXp >= 1000 && !badges.includes('Scholar 1K')) badges.push('Scholar 1K');
-          return { ...u, xp: nextXp, streak: nextStreak, badges };
+          const summary = computeStudentLevelingSummary(nextXp, userAttempts, nextBattleWins);
+          const badges = computeUnlockedLevelBadges(u.badges, summary, enrichedAttempt);
+          return {
+            ...u,
+            xp: summary.totalXp,
+            battleWins: summary.battleWins,
+            streak: nextStreak,
+            badges,
+          };
         }),
       };
     });
     if (authMode === 'firebase') {
-      await setDoc(doc(db, 'attempts', attempt.id), attempt).catch(() => {});
+      await setDoc(doc(db, 'attempts', enrichedAttempt.id), enrichedAttempt).catch((err) => {
+        handleFirestoreError(err, OperationType.CREATE, `attempts/${enrichedAttempt.id}`);
+      });
+      const targetUser = data.users.find((u) => u.uid === enrichedAttempt.userId);
+      if (targetUser && targetUser.role === 'student') {
+        const nextAttempts = [enrichedAttempt, ...data.attempts];
+        const lbEntry = buildLeaderboardRecordForUser(targetUser, nextAttempts, data.institute.code);
+        await setDoc(doc(db, 'leaderboard', targetUser.uid), lbEntry).catch(() => {});
+      }
     }
   };
 
@@ -1490,6 +1528,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notifications: data.notifications,
     bookmarks: data.bookmarks,
     studyDocs: data.studyDocs,
+    leaderboardEntries,
     toasts,
     showTour,
     dismissTour: () => setShowTour(false),

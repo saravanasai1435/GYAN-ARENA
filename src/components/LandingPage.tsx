@@ -10,27 +10,28 @@ import {
 import { useApp } from '../context/AppContext';
 import { t } from '../i18n/translations';
 import { PWAInstallButton } from './PWAInstallButton';
+import { BrandWordmark } from './BrandWordmark';
 
 interface LandingPageProps {
-  onOpenAuth: (initialTab: 'student' | 'institute' | 'register') => void;
+  onOpenAuth: (initialTab: 'student' | 'staff') => void;
 }
 
 const FAQS = [
   {
-    q: 'Can students sign up publicly without an institute?',
-    a: 'No. Every student account is provisioned by an Institute Admin or Teacher with an institutional Student ID (e.g., KVSR-2026-0001) and a one-time default password.',
+    q: 'Can students sign up publicly without a college Student ID?',
+    a: 'No. Every KVSR B.Pharm student account is provisioned by college faculty or admin with an official Student ID (e.g., 2612-001) and a one-time default password.',
   },
   {
     q: 'What happens when a student logs in for the first time?',
     a: 'All dashboard routes remain locked until the student sets a leaderboard display name, replaces their default password with a strong personal password, and selects optional preferences.',
   },
   {
-    q: 'How are quizzes grounded in student study material?',
-    a: 'Students upload PDFs, DOCX files, TXT notes, or photographed pages. Our NVIDIA NIM and OpenRouter AI pipeline parses the content and outputs strictly tagged questions across difficulty, subject, chapter, topic, and Bloom levels.',
+    q: 'How do topic-by-topic reading and Bloom evaluations work?',
+    a: 'Faculty upload full lecture PDFs or notes, which are organized into chapters and ~20-minute reading topics containing the complete PDF information followed by 10-minute randomized Bloom’s taxonomy quizzes.',
   },
   {
-    q: 'How does institute analytics track performance across chapters?',
-    a: 'Every self-generated quiz, assignment, and battle attempt stores full parameters and per-question tags so faculty can filter by batch, difficulty, Bloom level, and inspect chapter heatmaps.',
+    q: 'How does faculty analytics track student progress across chapters?',
+    a: 'Every topic evaluation, self-generated quiz, assignment, and live battle stores accuracy, time taken, attempt count, and Bloom level tags so faculty see every student’s completion status in real time.',
   },
 ];
 
@@ -45,9 +46,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <a
             href="#top"
-            className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0"
+            className="text-lg sm:text-xl text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0"
           >
-            {t(language, 'brandName')}
+            <BrandWordmark />
           </a>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
@@ -57,8 +58,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
             <a href="#features" className="hover:text-blue-800 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0">
               {t(language, 'features')}
             </a>
-            <a href="#for-institutes" className="hover:text-blue-800 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0">
-              {t(language, 'forInstitutes')}
+            <a href="#for-faculty" className="hover:text-blue-800 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0">
+              {t(language, 'forFaculty')}
             </a>
             <a href="#for-students" className="hover:text-blue-800 dark:hover:text-blue-400 transition-colors whitespace-nowrap shrink-0">
               {t(language, 'forStudents')}
@@ -83,7 +84,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
         <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-16 lg:pt-16 lg:pb-24">
           <div className="flex flex-wrap items-center justify-between gap-4 pb-8 border-b border-slate-200 dark:border-slate-800">
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-              Multi-tenant institute learning platform · Study-material AI quizzes · Live battles · Deep chapter analytics
+              KVSR Siddhartha College of Pharmaceutical Sciences · Complete PDF topic reader · Bloom&apos;s evaluations · Live battles
             </p>
             <div className="flex items-center gap-2">
               <PWAInstallButton />
@@ -116,54 +117,44 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
               className="lg:col-span-6 flex flex-col justify-between gap-8"
             >
               <div className="space-y-6">
-                <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.08] text-balance">
-                  {t(language, 'tagline')}
+                <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.25rem] font-bold tracking-tight text-slate-900 dark:text-slate-50 leading-[1.1] text-balance">
+                  Master Human Anatomy &amp; Physiology, topic by topic.
                 </h1>
                 <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-                  Gyan Arena gives academic institutes complete control over student provisioning, batch assignments, and chapter-level analytics—while students turn their own notes into adaptive quizzes and live peer battles.
+                  <BrandWordmark className="text-slate-900 dark:text-slate-100" /> gives KVSR B.Pharm students complete chapter-wise study notes straight from faculty-uploaded PDFs, 10-minute randomized Bloom&apos;s taxonomy evaluations, live peer battles, and XP level progression.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-4 pt-2">
                   <button
                     type="button"
-                    onClick={() => onOpenAuth('institute')}
+                    onClick={() => onOpenAuth('student')}
                     className="inline-flex items-center gap-2 px-6 py-3.5 text-sm sm:text-base font-semibold rounded-xl bg-blue-800 text-white hover:bg-blue-900 transition-colors whitespace-nowrap shrink-0"
                   >
-                    {t(language, 'instituteLogin')}
+                    {t(language, 'studentLogin')}
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => onOpenAuth('student')}
+                    onClick={() => onOpenAuth('staff')}
                     className="inline-flex items-center gap-2 px-6 py-3.5 text-sm sm:text-base font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
                   >
-                    {t(language, 'studentLogin')}
-                  </button>
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenAuth('register')}
-                    className="text-sm font-medium text-blue-800 dark:text-blue-400 hover:underline underline-offset-4"
-                  >
-                    {t(language, 'registerInstitute')} →
+                    {t(language, 'facultyLogin')}
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-6 pt-6 border-t border-slate-200 dark:border-slate-800">
                 <div>
-                  <p className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">5–50</p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Tagged AI questions per study upload</p>
+                  <p className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">20m + 10m</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Full PDF reading + Bloom evaluation</p>
                 </div>
                 <div>
                   <p className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">6 Types</p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">MCQ, Integers, Blanks, T/F, Short, Match</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">MCQ, Match, Blanks, T/F, Short, Integers</p>
                 </div>
                 <div>
-                  <p className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">Live 20x</p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Real-time battle rooms & podiums</p>
+                  <p className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">Live XP</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">Level progress &amp; global leaderboard</p>
                 </div>
               </div>
             </motion.div>
@@ -176,14 +167,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
             >
               <img
                 src="/src/assets/images/hero_gyan_arena_1795710392703.jpg"
-                alt="Students collaborating in a sunlit modern institute study hall"
+                alt="Pharmacy students collaborating in a modern college study hall"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/85 via-slate-950/40 to-transparent p-6 text-white">
-                <p className="text-xs font-medium text-amber-300">Academic Assessment & Mastery</p>
+                <p className="text-xs font-medium text-amber-300">KVSR Siddhartha College · I B.Pharm</p>
                 <p className="text-sm sm:text-base font-medium mt-1">
-                  Structured around batches, chapter heatmaps, and verified Student IDs.
+                  Structured around uploaded faculty PDFs, green topic mastery, and verified Student IDs.
                 </p>
               </div>
             </motion.div>
@@ -194,32 +185,34 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
         <section id="how-it-works" className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 py-16 lg:py-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
             <div className="max-w-2xl space-y-2">
-              <p className="text-xs font-semibold text-blue-800 dark:text-blue-400">How Gyan Arena Works</p>
+              <p className="text-xs font-semibold text-blue-800 dark:text-blue-400">
+                How <BrandWordmark className="text-blue-800 dark:text-blue-400" /> Works
+              </p>
               <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                Three structured steps from onboarding to mastery
+                Three structured steps from lecture PDF to verified mastery
               </h2>
             </div>
 
             <div className="grid md:grid-cols-3 gap-8">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-6 space-y-3">
-                <p className="font-mono text-sm font-semibold text-blue-800 dark:text-blue-400">01. Provision</p>
-                <h3 className="font-display text-lg font-semibold">Institute creates IDs</h3>
+                <p className="font-mono text-sm font-semibold text-blue-800 dark:text-blue-400">01. Upload &amp; Organize</p>
+                <h3 className="font-display text-lg font-semibold">Faculty publish full PDFs into topics</h3>
                 <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Admins or teachers add students individually or via CSV upload. Gyan Arena generates unique Student IDs, non-ambiguous default passwords, and printable QR ID cards without signing staff out.
+                  Teachers upload full lecture PDFs and organize them into chapters and 20-minute reading topics containing the complete, unabridged reference material for students.
                 </p>
               </div>
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-6 space-y-3">
-                <p className="font-mono text-sm font-semibold text-blue-800 dark:text-blue-400">02. Practice</p>
-                <h3 className="font-display text-lg font-semibold">Students generate quizzes from study material</h3>
+                <p className="font-mono text-sm font-semibold text-blue-800 dark:text-blue-400">02. Read &amp; Evaluate</p>
+                <h3 className="font-display text-lg font-semibold">Complete 20-min reading + 10-min quiz</h3>
                 <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  After mandatory first-login onboarding, students upload PDFs, DOCX files, or page photos to build timed exam or untimed practice quizzes, summaries, and Leitner flashcards.
+                  Students read complete detailed PDF notes for any selected topic and take a fresh 10-minute quiz with Match the Following, Fill in the Blanks, True/False, and Bloom&apos;s levels—turning completed topics green.
                 </p>
               </div>
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-6 space-y-3">
-                <p className="font-mono text-sm font-semibold text-blue-800 dark:text-blue-400">03. Diagnose</p>
-                <h3 className="font-display text-lg font-semibold">Track, compete, improve</h3>
+                <p className="font-mono text-sm font-semibold text-blue-800 dark:text-blue-400">03. Track &amp; Compete</p>
+                <h3 className="font-display text-lg font-semibold">Level up XP &amp; view staff diagnostics</h3>
                 <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Students compete in synchronized Battle Rooms while faculty inspect batch chapter heatmaps, Bloom-level accuracy, score-drop alerts, and printable progress reports.
+                  Students earn XP across quizzes and live Battle Rooms to climb the global leaderboard while faculty monitor every student&apos;s accuracy, attempts, time taken, and weak areas.
                 </p>
               </div>
             </div>
@@ -231,7 +224,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
           <div className="max-w-2xl space-y-2">
             <p className="text-xs font-semibold text-blue-800 dark:text-blue-400">Platform Capabilities</p>
             <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
-              Built for classrooms, coaching cohorts, and self-paced study
+              Built exclusively for KVSR pharmacy classrooms and self-paced study
             </h2>
           </div>
 
@@ -239,10 +232,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
             <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden grid sm:grid-cols-2">
               <div className="p-6 sm:p-8 flex flex-col justify-between gap-4">
                 <div className="space-y-3">
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">AI Quiz Generator · OCR · Tutor</p>
-                  <h3 className="font-display text-xl font-bold">Material-grounded quiz synthesis</h3>
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Guided PDF Reader · AI Quiz Studio</p>
+                  <h3 className="font-display text-xl font-bold">Complete PDF study notes &amp; Bloom quizzes</h3>
                   <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                    Every generated question carries Subject, Chapter, Topic, Difficulty, and Bloom Taxonomy tags, powering weak-topic drills and AI tutor analogies.
+                    Read complete detailed teacher-uploaded PDF sections per topic, then take fresh randomized evaluations tagged across Remember, Understand, Apply, Analyze, and Evaluate levels.
                   </p>
                 </div>
                 <p className="text-xs font-mono text-slate-500">Supports PDF · DOCX · TXT · PNG · JPG</p>
@@ -267,10 +260,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
                 />
               </div>
               <div className="p-6 space-y-2 flex-1">
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Battle Rooms · Class Battles</p>
-                <h3 className="font-display text-xl font-bold">Synchronized live arenas</h3>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Battle Rooms · Global Leaderboard</p>
+                <h3 className="font-display text-xl font-bold">Synchronized live arenas &amp; XP ranks</h3>
                 <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Server-authoritative timers, speed-bonus scoring, 50/50 and 2x power-ups, live leaderboards, and top-3 podiums—with results fed directly into analytics.
+                  Server-authoritative timers, speed-bonus scoring, 50/50 and 2x power-ups, top-3 podiums, and XP level progression fed straight to the global leaderboard.
                 </p>
               </div>
             </div>
@@ -283,58 +276,58 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
               </p>
             </div>
             <div className="lg:col-span-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-2">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Performance Analytics</p>
-              <h3 className="font-display text-base font-bold">Chapter & Bloom heatmaps</h3>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Topic Diagnostics</p>
+              <h3 className="font-display text-base font-bold">Where to improve &amp; stats</h3>
               <p className="text-sm text-slate-600 dark:text-slate-400">
-                Filter attempts by batch, chapter, difficulty, Bloom level, or source, and export printable progress cards.
+                See accuracy %, time taken, attempts needed, completed green topics, and exact Bloom areas needing revision.
               </p>
             </div>
             <div className="lg:col-span-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-2">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Shareable Quizzes</p>
-              <h3 className="font-display text-base font-bold">6-char codes & QR links</h3>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Staff Visibility</p>
+              <h3 className="font-display text-base font-bold">Every student&apos;s progress</h3>
               <p className="text-sm text-slate-600 dark:text-slate-400">
-                Share quizzes with a batch, specific peers, or link without exposing uploaded source files.
+                Faculty dashboard tracks each student&apos;s topic completion count, quiz accuracy, attempts, and weak chapters.
               </p>
             </div>
             <div className="lg:col-span-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-2">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Printable ID Cards</p>
               <h3 className="font-display text-base font-bold">Instant campus onboarding</h3>
               <p className="text-sm text-slate-600 dark:text-slate-400">
-                Print institute-branded student cards with Student ID, default password, batch, and login QR code.
+                Print college-branded student cards with Student ID, default password, batch, and login QR code.
               </p>
             </div>
           </div>
         </section>
 
-        {/* For Institutes & For Students */}
+        {/* For Faculty & For Students */}
         <section className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/40 py-16 lg:py-24">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-12">
             <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 grid lg:grid-cols-12 items-stretch bg-slate-50 dark:bg-slate-900">
               <div className="lg:col-span-5 min-h-[240px]">
                 <img
                   src="/src/assets/images/institute_campus_banner_1795710393804.jpg"
-                  alt="Modern institute reading hall and bookshelves"
+                  alt="Modern college reading hall and bookshelves"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
               </div>
-              <div id="for-institutes" className="lg:col-span-7 p-8 sm:p-10 space-y-4 flex flex-col justify-center">
-                <p className="text-xs font-semibold text-blue-800 dark:text-blue-400">For Institutes & Faculty</p>
+              <div id="for-faculty" className="lg:col-span-7 p-8 sm:p-10 space-y-4 flex flex-col justify-center">
+                <p className="text-xs font-semibold text-blue-800 dark:text-blue-400">For KVSR Faculty &amp; Staff</p>
                 <h2 className="font-display text-2xl sm:text-3xl font-bold">
                   Full cohort visibility with zero credential headaches
                 </h2>
                 <ul className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
-                  <li>· Multi-tenant isolation per institute with custom branding, logo, and daily AI quotas.</li>
-                  <li>· Bulk CSV student provisioning, batch rosters, teacher role delegation, and full audit logs.</li>
-                  <li>· Automated alerts for 15%+ score drops or 7-day inactivity, plus AI batch diagnostics.</li>
+                  <li>· Upload full subject PDFs once and divide them into structured chapters and 20-minute reading topics.</li>
+                  <li>· Track every B.Pharm student&apos;s topic completions, accuracy %, attempt counts, and Bloom taxonomy gaps.</li>
+                  <li>· Bulk CSV student provisioning, batch rosters, printable ID cards, and AI batch diagnostics.</li>
                 </ul>
                 <div className="pt-2">
                   <button
                     type="button"
-                    onClick={() => onOpenAuth('register')}
+                    onClick={() => onOpenAuth('staff')}
                     className="px-5 py-2.5 text-sm font-semibold rounded-lg bg-blue-800 text-white hover:bg-blue-900 transition-colors"
                   >
-                    {t(language, 'registerInstitute')}
+                    {t(language, 'facultyLogin')}
                   </button>
                 </div>
               </div>
@@ -344,28 +337,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
               <div className="space-y-4">
                 <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">For Students</p>
                 <h2 className="font-display text-2xl sm:text-3xl font-bold">
-                  Turn lecture notes into targeted mastery
+                  Read complete PDF chapters &amp; earn XP mastery
                 </h2>
                 <p className="text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Practice at your own pace with instant AI explanations, convert dense chapters into Leitner spaced-repetition flashcards, follow an AI exam study planner, and climb your batch leaderboard with streaks and badges.
+                  Open detailed teacher-uploaded PDF topics anytime, pass randomized 10-minute Bloom evaluations with fresh questions on every attempt, turn completed topics green, and climb the global XP leaderboard.
                 </p>
               </div>
               <div className="grid sm:grid-cols-2 gap-4">
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-5 space-y-1.5">
-                  <h3 className="font-display text-sm font-semibold">Exam & Practice Modes</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">Question palette, flag-for-review, negative marking, and instant hints.</p>
+                  <h3 className="font-display text-sm font-semibold">Complete PDF Reader</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">Full unabridged study notes per topic plus full-document view from teacher PDFs.</p>
                 </div>
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-5 space-y-1.5">
-                  <h3 className="font-display text-sm font-semibold">Leitner Flashcards</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">5-box spaced repetition schedule generated directly from your notes.</p>
+                  <h3 className="font-display text-sm font-semibold">Fresh Evaluation Attempts</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">Questions change on every attempt across Match, Fill Blanks, T/F, and MCQ.</p>
                 </div>
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-5 space-y-1.5">
-                  <h3 className="font-display text-sm font-semibold">AI Study Planner</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">7-day adaptive quiz schedules built around your exam date and weak chapters.</p>
+                  <h3 className="font-display text-sm font-semibold">Level Progress &amp; XP</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">Level up from quiz performance and Battle Room wins on the global leaderboard.</p>
                 </div>
                 <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 p-5 space-y-1.5">
                   <h3 className="font-display text-sm font-semibold">Offline PWA Ready</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">Install on phone or laptop to review cached quizzes and flashcards offline.</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">Install on phone or laptop to review cached quizzes and topics anytime.</p>
                 </div>
               </div>
             </div>
@@ -404,18 +397,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth }) => {
       <footer className="border-t border-slate-200 dark:border-slate-800 py-10 bg-white dark:bg-slate-950">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 text-sm text-slate-600 dark:text-slate-400">
           <div>
-            <p className="font-display font-bold text-slate-900 dark:text-slate-100">Gyan Arena</p>
-            <p className="text-xs mt-1">support@gyanarena.edu · Institute-managed learning & analytics</p>
+            <p className="text-slate-900 dark:text-slate-100">
+              <BrandWordmark />
+            </p>
+            <p className="text-xs mt-1">KVSR Siddhartha College of Pharmaceutical Sciences · Student &amp; Faculty Learning Portal</p>
           </div>
           <div className="flex flex-wrap items-center gap-6 text-xs">
             <button type="button" onClick={() => onOpenAuth('student')} className="hover:text-slate-900 dark:hover:text-slate-100">
-              Student Portal
+              Student Login
             </button>
-            <button type="button" onClick={() => onOpenAuth('institute')} className="hover:text-slate-900 dark:hover:text-slate-100">
-              Staff Login
-            </button>
-            <button type="button" onClick={() => onOpenAuth('register')} className="hover:text-slate-900 dark:hover:text-slate-100">
-              Register Institute
+            <button type="button" onClick={() => onOpenAuth('staff')} className="hover:text-slate-900 dark:hover:text-slate-100">
+              Faculty / Staff Login
             </button>
           </div>
         </div>

@@ -5,6 +5,7 @@ import type { Assignment, Quiz, Submission } from '../types';
 import { downloadCsvFile, exportRowsToCsv } from '../utils/csvAndExport';
 import { buildTopicsSourceContent, getAccessibleStudyDocs } from '../utils/docTopics';
 import { computeStageBreakdown, summarizeQuizActivities } from '../utils/quizScoring';
+import { safeFetchJson } from '../utils/safeJson';
 
 interface AssignmentsViewProps {
   onStartAssignment: (quiz: Quiz, assignment: Assignment) => void;
@@ -110,19 +111,22 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
           negativeValue: 0,
           language: 'English',
         };
-        const resp = await fetch('/api/ai/generate-quiz', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: currentUser.uid,
-            isAssignedTopicQuiz: true,
-            params,
-            sourceText: combinedSourceText,
-          }),
-        });
-        const json = await resp.json();
-        if (!resp.ok) {
-          addToast('error', json.error || 'Could not generate quiz from document topics.');
+        const res = await safeFetchJson<{ questions?: Quiz['questions']; error?: string }>(
+          '/api/ai/generate-quiz',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              userId: currentUser.uid,
+              isAssignedTopicQuiz: true,
+              params,
+              sourceText: combinedSourceText,
+            }),
+          }
+        );
+        const generatedQuestions = res.data?.questions;
+        if (!res.ok || !generatedQuestions) {
+          addToast('error', res.error || 'Could not generate quiz from document topics.');
           setCreatingFromDoc(false);
           return;
         }
@@ -141,7 +145,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
           docId,
           topicIds,
           params,
-          questions: json.questions,
+          questions: generatedQuestions,
           createdAt: new Date().toISOString(),
         });
       } catch (err) {
@@ -670,7 +674,11 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                           <button
                             type="button"
                             onClick={async () => {
-                              const resp = await fetch('/api/ai/grade-short-answer', {
+                              const res = await safeFetchJson<{
+                                suggestedCorrect: boolean;
+                                suggestedScoreRatio: number;
+                                feedback: string;
+                              }>('/api/ai/grade-short-answer', {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({
@@ -679,8 +687,11 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                                   studentAnswer: ans.selectedAnswer || '',
                                 }),
                               });
-                              const json = await resp.json();
-                              setAiGradeSuggestion(json);
+                              if (!res.ok || !res.data) {
+                                addToast('error', res.error || 'AI grading suggestion unavailable.');
+                                return;
+                              }
+                              setAiGradeSuggestion(res.data);
                             }}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-800 text-white text-[11px] font-medium"
                           >

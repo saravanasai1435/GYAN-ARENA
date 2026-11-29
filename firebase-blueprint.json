@@ -38,6 +38,7 @@
         "batchIds": { "type": "array" },
         "xp": { "type": "integer" },
         "streak": { "type": "integer" },
+        "battleWins": { "type": "integer" },
         "badges": { "type": "array" },
         "lastDisplayNameChangeAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -113,6 +114,12 @@
         "answers": { "type": "array" },
         "activities": { "type": "array" },
         "activitySummary": { "type": "object" },
+        "readingTimeSec": { "type": "integer" },
+        "attemptNumber": { "type": "integer" },
+        "battleRank": { "type": "integer" },
+        "battlePlayersCount": { "type": "integer" },
+        "battleWon": { "type": "boolean" },
+        "xpEarned": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "instituteId", "userId", "quizId", "source", "params", "score", "accuracy", "timeTakenSec", "answers", "createdAt"]
@@ -324,9 +331,35 @@
         "batchIds": { "type": "array" },
         "published": { "type": "boolean" },
         "topics": { "type": "array" },
+        "fullSourceText": { "type": "string", "maxLength": 150000 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "instituteId", "uploadedBy", "title", "fileName", "subject", "chapter", "batchIds", "published", "topics", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public student leaderboard standing without PII, ranked by XP earned from quizzes and battle rooms.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "instituteCode": { "type": "string", "maxLength": 16 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "avatarColor": { "type": "string", "maxLength": 32 },
+        "batchIds": { "type": "array" },
+        "totalXp": { "type": "integer" },
+        "quizXp": { "type": "integer" },
+        "battleXp": { "type": "integer" },
+        "quizCount": { "type": "integer" },
+        "battlePlayed": { "type": "integer" },
+        "battleWins": { "type": "integer" },
+        "avgAccuracy": { "type": "number" },
+        "level": { "type": "integer" },
+        "levelTitle": { "type": "string", "maxLength": 40 },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "instituteId", "displayName", "totalXp", "quizXp", "battleXp", "quizCount", "battlePlayed", "battleWins", "avgAccuracy", "level", "levelTitle", "isPublic", "updatedAt"]
     }
   },
   "firestore": {
@@ -401,6 +434,10 @@
     "/studyDocs/{docId}": {
       "schema": { "$ref": "#/entities/StudyDoc" },
       "description": "Teacher-uploaded documents organized topic-wise by AI for student practice and assignments."
+    },
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public global leaderboard standings ranked by quiz and battle room XP."
     }
   }
 }

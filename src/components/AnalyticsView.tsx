@@ -8,6 +8,7 @@ import {
   detectPerformanceAlerts,
   summarizeQuizActivities,
 } from '../utils/quizScoring';
+import { safeFetchJson } from '../utils/safeJson';
 
 export const AnalyticsView: React.FC = () => {
   const { institute, users, batches, attempts, addToast } = useApp();
@@ -175,13 +176,19 @@ export const AnalyticsView: React.FC = () => {
           ? `Average: ${profileStats.avg}%, Attempts: ${profileAttempts.length}, Chapters: ${profileStats.byChapter.map((c) => `${c.label}:${c.accuracy}%`).join(', ')}, Blooms: ${profileStats.byBloom.map((b) => `${b.label}:${b.accuracy}%`).join(', ')}`
           : `Class Average: ${classAverage}%, Students: ${batchFilteredStudents.length}, Chapters: ${chapterBreakdown.map((c) => `${c.chapter}:${c.accuracy}%`).join(', ')}, Difficulty: ${difficultyBreakdown.map((d) => `${d.label}:${d.accuracy}%`).join(', ')}`;
 
-      const resp = await fetch('/api/ai/analytics-insight', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scope, label, statsSummary: summaryText }),
-      });
-      const json = await resp.json();
-      setAiInsight(json.insight || json.error || 'No insight generated.');
+      const res = await safeFetchJson<{ insight?: string; error?: string }>(
+        '/api/ai/analytics-insight',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scope, label, statsSummary: summaryText }),
+        }
+      );
+      if (!res.ok) {
+        setAiInsight(res.error || 'No insight generated.');
+      } else {
+        setAiInsight(res.data?.insight || res.error || 'No insight generated.');
+      }
     } catch {
       addToast('error', 'Failed to generate AI insight.');
     } finally {
@@ -583,7 +590,6 @@ export const AnalyticsView: React.FC = () => {
           <option value="doc_topic">Teacher Doc Topics</option>
           <option value="assignment">Assignment</option>
           <option value="battle">Battle Room</option>
-          <option value="shared">Shared Quiz</option>
         </select>
         <select aria-label="Filter Date Range" value={filterDays} onChange={(e) => setFilterDays(Number(e.target.value))} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2">
           <option value={7}>Last 7 Days</option>

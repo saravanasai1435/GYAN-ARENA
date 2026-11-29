@@ -70,7 +70,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return data.keys().hasAll(['uid', 'role', 'instituteId', 'instituteAdminUid', 'fullName', 'onboardingComplete', 'disabled', 'xp', 'streak', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'role', 'instituteId', 'instituteAdminUid', 'studentId', 'rollNo', 'fullName', 'displayName', 'avatarColor', 'preferredLanguage', 'onboardingComplete', 'disabled', 'batchIds', 'teacherIds', 'xp', 'streak', 'badges', 'lastDisplayNameChangeAt', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'instituteId', 'instituteAdminUid', 'studentId', 'rollNo', 'fullName', 'displayName', 'avatarColor', 'preferredLanguage', 'onboardingComplete', 'disabled', 'batchIds', 'teacherIds', 'xp', 'streak', 'battleWins', 'badges', 'lastDisplayNameChangeAt', 'createdAt']) &&
         isValidId(data.uid) &&
         data.role in ['admin', 'teacher', 'student'] &&
         isValidId(data.instituteId) &&
@@ -81,6 +81,7 @@ service cloud.firestore {
         data.xp is int && data.xp >= 0 &&
         data.streak is int && data.streak >= 0 &&
         isValidDateString(data.createdAt) &&
+        (!('battleWins' in data) || (data.battleWins is int && data.battleWins >= 0)) &&
         (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 40)) &&
         (!('rollNo' in data) || (data.rollNo is string && data.rollNo.size() <= 32)) &&
         (!('displayName' in data) || (data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 30)) &&
@@ -136,7 +137,7 @@ service cloud.firestore {
 
     function isValidAttempt(data) {
       return data.keys().hasAll(['id', 'instituteId', 'instituteAdminUid', 'userId', 'quizId', 'source', 'mode', 'params', 'score', 'maxScore', 'accuracy', 'timeTakenSec', 'answers', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'userId', 'teacherIds', 'quizId', 'quizTitle', 'source', 'mode', 'docId', 'docTitle', 'topicIds', 'topicTitles', 'params', 'score', 'maxScore', 'accuracy', 'timeTakenSec', 'answers', 'activities', 'activitySummary', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'userId', 'teacherIds', 'quizId', 'quizTitle', 'source', 'mode', 'docId', 'docTitle', 'topicIds', 'topicTitles', 'params', 'score', 'maxScore', 'accuracy', 'timeTakenSec', 'answers', 'activities', 'activitySummary', 'readingTimeSec', 'attemptNumber', 'battleRank', 'battlePlayersCount', 'battleWon', 'xpEarned', 'createdAt']) &&
         isValidId(data.id) &&
         isValidId(data.instituteId) &&
         isValidId(data.instituteAdminUid) &&
@@ -158,7 +159,13 @@ service cloud.firestore {
         (!('topicIds' in data) || (data.topicIds is list && data.topicIds.size() <= 30)) &&
         (!('topicTitles' in data) || (data.topicTitles is list && data.topicTitles.size() <= 30)) &&
         (!('activities' in data) || (data.activities is list && data.activities.size() <= 200)) &&
-        (!('activitySummary' in data) || data.activitySummary is map);
+        (!('activitySummary' in data) || data.activitySummary is map) &&
+        (!('readingTimeSec' in data) || (data.readingTimeSec is int && data.readingTimeSec >= 0 && data.readingTimeSec <= 14400)) &&
+        (!('attemptNumber' in data) || (data.attemptNumber is int && data.attemptNumber >= 1 && data.attemptNumber <= 500)) &&
+        (!('battleRank' in data) || (data.battleRank is int && data.battleRank >= 1 && data.battleRank <= 100)) &&
+        (!('battlePlayersCount' in data) || (data.battlePlayersCount is int && data.battlePlayersCount >= 1 && data.battlePlayersCount <= 100)) &&
+        (!('battleWon' in data) || data.battleWon is bool) &&
+        (!('xpEarned' in data) || (data.xpEarned is int && data.xpEarned >= 0 && data.xpEarned <= 5000));
     }
 
     function isValidChapterStat(data) {
@@ -334,7 +341,7 @@ service cloud.firestore {
 
     function isValidStudyDoc(data) {
       return data.keys().hasAll(['id', 'instituteId', 'instituteAdminUid', 'uploadedBy', 'uploadedByName', 'title', 'fileName', 'subject', 'chapter', 'batchIds', 'published', 'topics', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'uploadedBy', 'uploadedByName', 'title', 'fileName', 'fileType', 'subject', 'chapter', 'batchIds', 'teacherIds', 'published', 'topics', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'uploadedBy', 'uploadedByName', 'title', 'fileName', 'fileType', 'subject', 'chapter', 'batchIds', 'teacherIds', 'published', 'topics', 'fullSourceText', 'createdAt', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidId(data.instituteId) &&
         isValidId(data.instituteAdminUid) &&
@@ -349,8 +356,31 @@ service cloud.firestore {
         (!('teacherIds' in data) || (data.teacherIds is list && data.teacherIds.size() <= 50)) &&
         data.published is bool &&
         data.topics is list && data.topics.size() >= 1 && data.topics.size() <= 30 && data.topics[0] is map &&
+        (!('fullSourceText' in data) || (data.fullSourceText is string && data.fullSourceText.size() <= 150000)) &&
         isValidDateString(data.createdAt) &&
         (!('updatedAt' in data) || isValidDateString(data.updatedAt));
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll(['uid', 'instituteId', 'displayName', 'totalXp', 'quizXp', 'battleXp', 'quizCount', 'battlePlayed', 'battleWins', 'avgAccuracy', 'level', 'levelTitle', 'isPublic', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'instituteId', 'instituteCode', 'displayName', 'avatarColor', 'batchIds', 'totalXp', 'quizXp', 'battleXp', 'quizCount', 'battlePlayed', 'battleWins', 'avgAccuracy', 'level', 'levelTitle', 'isPublic', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidId(data.instituteId) &&
+        (!('instituteCode' in data) || (data.instituteCode is string && data.instituteCode.size() <= 16)) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 30 &&
+        (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.size() <= 32)) &&
+        (!('batchIds' in data) || (data.batchIds is list && data.batchIds.size() <= 30)) &&
+        data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 1000000 &&
+        data.quizXp is int && data.quizXp >= 0 && data.quizXp <= 1000000 &&
+        data.battleXp is int && data.battleXp >= 0 && data.battleXp <= 1000000 &&
+        data.quizCount is int && data.quizCount >= 0 && data.quizCount <= 50000 &&
+        data.battlePlayed is int && data.battlePlayed >= 0 && data.battlePlayed <= 50000 &&
+        data.battleWins is int && data.battleWins >= 0 && data.battleWins <= 50000 &&
+        data.avgAccuracy is number && data.avgAccuracy >= 0 && data.avgAccuracy <= 100 &&
+        data.level is int && data.level >= 1 && data.level <= 500 &&
+        data.levelTitle is string && data.levelTitle.size() >= 1 && data.levelTitle.size() <= 40 &&
+        data.isPublic is bool &&
+        isValidDateString(data.updatedAt);
     }
 
     // --- Collection Rules ---
@@ -707,8 +737,25 @@ service cloud.firestore {
         incoming().instituteAdminUid == existing().instituteAdminUid &&
         incoming().uploadedBy == existing().uploadedBy &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'chapter', 'batchIds', 'teacherIds', 'published', 'topics', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'chapter', 'batchIds', 'teacherIds', 'published', 'topics', 'fullSourceText', 'updatedAt']);
       allow delete: if isSignedIn() && isValidId(docId) && isStaffInInstitute(existing().instituteId);
+    }
+
+    match /leaderboard/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (
+        existing().isPublic == true || existing().uid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        resource.data.isPublic == true || resource.data.uid == request.auth.uid
+      );
+      allow create, update: if isSignedIn() && isValidId(entryId) &&
+        isValidLeaderboardEntry(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        entryId == request.auth.uid &&
+        hasUserDoc();
+      allow delete: if isSignedIn() && isValidId(entryId) && (
+        existing().uid == request.auth.uid || isInstituteAdmin(existing().instituteId)
+      );
     }
   }
 }

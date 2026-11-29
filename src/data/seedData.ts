@@ -672,44 +672,7 @@ export function createDemoSeedData(): SeedDataset {
     createdAt: isoDaysAgo(12 - idx),
   }));
 
-  const flashcards: Flashcard[] = [
-    {
-      id: 'fc_1',
-      instituteId: instId,
-      instituteAdminUid: adminUid,
-      userId: 'student_2',
-      subject: 'Human Anatomy & Physiology',
-      chapter: 'Cell & Tissue Organization',
-      front: 'Stoichiometry of the Na+/K+-ATPase pump per ATP hydrolyzed',
-      back: '3 Na+ ions pumped out and 2 K+ ions pumped into the cell.',
-      box: 1,
-      nextReviewAt: isoDaysAgo(1),
-    },
-    {
-      id: 'fc_2',
-      instituteId: instId,
-      instituteAdminUid: adminUid,
-      userId: 'student_2',
-      subject: 'Pharmaceutics I',
-      chapter: 'Dosage Forms & Posology',
-      front: 'State Young’s Formula for pediatric dosage calculation.',
-      back: 'Child Dose = [Age in years / (Age in years + 12)] × Adult Dose (ages 1–12).',
-      box: 2,
-      nextReviewAt: isoDaysAgo(0),
-    },
-    {
-      id: 'fc_3',
-      instituteId: instId,
-      instituteAdminUid: adminUid,
-      userId: 'student_2',
-      subject: 'Pharmaceutical Analysis',
-      chapter: 'Limit Tests & Impurities',
-      front: 'Reagent & medium used in the IP Limit Test for Chlorides',
-      back: 'Silver nitrate (AgNO3) in dilute nitric acid (HNO3) producing AgCl opalescence.',
-      box: 1,
-      nextReviewAt: isoDaysAgo(2),
-    },
-  ];
+  const flashcards: Flashcard[] = [];
 
   const auditLogs: AuditLog[] = [
     {
@@ -758,15 +721,91 @@ export function createDemoSeedData(): SeedDataset {
     },
   ];
 
-  const bookmarks: BookmarkItem[] = [
-    {
-      id: 'bm_1',
-      userId: 'student_2',
-      question: sampleQuiz1.questions[4],
-      note: 'Revise arterial baroreceptor sympathetic reflex pathway.',
-      createdAt: isoDaysAgo(1),
-    },
-  ];
+  const bookmarks: BookmarkItem[] = [];
+
+  const hapTopic1Detailed = [
+    '1. Fluid Mosaic Architecture & Membrane Components',
+    'The eukaryotic plasma membrane (7.5–10 nm thick) follows the Singer–Nicolson fluid mosaic model, composed of an amphipathic phospholipid bilayer (phosphatidylcholine, phosphatidylethanolamine, phosphatidylserine, and sphingomyelin) interspersed with cholesterol and membrane proteins. Hydrophilic phosphate heads face extracellular fluid and cytosol, while hydrophobic fatty acyl tails form a low-permeability nonpolar core. Cholesterol intercalates between phospholipid tails to buffer fluidity across temperature shifts, preventing crystalline rigidity at low temperatures and excessive disorder at 37 °C. Integral (transmembrane) proteins span the bilayer as alpha-helices functioning as ion channels, G-protein coupled receptors, and solute carriers, whereas peripheral proteins attach to cytoskeletal anchors or polar head groups to regulate cell shape and signaling.',
+    '',
+    '2. Passive Diffusion, Facilitated Transport & Osmosis',
+    'Small nonpolar molecules (O2, CO2, steroid hormones) cross the lipid core via simple diffusion at a rate governed by Fick’s first law: flux increases proportionally with membrane surface area, lipid solubility (oil-water partition coefficient), and concentration gradient, and decreases inversely with membrane thickness. Polar solutes such as D-glucose and amino acids require facilitated diffusion through specific conformational carriers (e.g., GLUT1–GLUT4 uniporters) or gated ion channels; facilitated transport exhibits stereospecificity, competitive inhibition, and transport maximum (Tmax) saturation kinetics without direct ATP consumption. Water crosses rapidly through aquaporin (AQP) channels down an osmotic gradient from lower solute concentration (higher water chemical potential) to higher solute concentration.',
+    '',
+    '3. Tonicity & Clinical Behavior of Human Erythrocytes',
+    'Osmolarity expresses total solute particles per liter of solution (~285–295 mOsm/L in normal human plasma), whereas tonicity describes the functional effect of extracellular non-penetrating solutes on cell volume. In an isotonic solution such as 0.9% w/v NaCl (normal saline) or 5% w/v dextrose, net transmembrane water movement is zero and erythrocytes preserve their normal biconcave disc morphology (diameter ~7.5 µm). In hypertonic media (e.g., 2.0% NaCl), water exits the erythrocyte osmotically, producing cellular shrinkage and spiked membranes known as crenation. Conversely, in hypotonic fluids (e.g., 0.2% NaCl or distilled water), water enters rapidly until membrane tension exceeds yield stress, causing swelling, spherocytosis, and osmotic hemolysis with release of intracellular hemoglobin.',
+    '',
+    '4. Primary & Secondary Active Transport (Na+/K+-ATPase)',
+    'Maintaining resting membrane potential (-70 mV in excitable cells) requires primary active transport against steep electrochemical gradients. The Na+/K+-ATPase P-type pump hydrolyzes 1 molecule of intracellular ATP to phosphorylate an aspartate residue, driving a conformational transition from E1 to E2 that exports 3 Na+ ions into extracellular fluid and imports 2 K+ ions into the cytosol. Because 3 positive charges exit for every 2 entering, the pump is electrogenic and sustains the inward Na+ gradient (~140 mM outside vs ~12 mM inside) needed by secondary active transporters such as SGLT1 (Na+-glucose symporter in intestinal epithelium) and the Na+/Ca2+ exchanger. Cardiac glycosides (digoxin, ouabain) bind the extracellular K+ site of Na+/K+-ATPase, partially inhibiting Na+ extrusion, raising intracellular Na+, slowing Ca2+ efflux via NCX, and strengthening myocardial contractility.',
+  ].join('\n');
+
+  const hapTopic2Detailed = [
+    '1. Anatomical Sensor Loops: Carotid Sinus & Aortic Arch Baroreceptors',
+    'Short-term beat-to-beat regulation of mean arterial pressure (MAP = Cardiac Output × Total Peripheral Resistance) depends on high-pressure mechanoreceptors located in the tunica adventitia of the carotid sinus (at the bifurcation of the common carotid artery) and the aortic arch. Carotid sinus stretch afferents travel via Hering’s nerve, a branch of the glossopharyngeal nerve (CN IX), whereas aortic arch baroreceptor afferents travel via the vagus nerve (CN X). Both sensory pathways terminate in the nucleus tractus solitarius (NTS) of the dorsal medulla oblongata. At normal resting MAP (~90–100 mmHg), baroreceptors fire tonically in bursts synchronous with arterial systole, continuously exciting NTS interneurons.',
+    '',
+    '2. Medullary Integration & Autonomic Efferent Modulation',
+    'When arterial blood pressure rises acutely (hypertensive challenge), increased vessel wall stretch accelerates CN IX and CN X firing into the NTS. The NTS activates two coordinated outputs: (a) stimulation of the nucleus ambiguus and dorsal motor nucleus of the vagus, increasing parasympathetic acetylcholine release at SA and AV nodal M2 receptors (decreasing heart rate and conduction velocity), and (b) excitation of the caudal ventrolateral medulla (CVLM), which releases GABA to inhibit the rostral ventrolateral medulla (RVLM) sympathetic vasomotor neurons. Consequently, sympathetic alpha-1 arteriolar tone and beta-1 myocardial contractility decrease, lowering MAP back to set-point.',
+    '',
+    '3. Compensatory Reflex During Acute Hypovolemia & Orthostasis',
+    'During acute hemorrhage, dehydration, or rapid standing (orthostatic pooling of 500–700 mL blood in lower-limb veins), venous return drops, reducing stroke volume and arterial pulse pressure. Baroreceptor stretch falls, decreasing NTS firing. Disinhibition of the RVLM triggers reflex sympathetic surge: norepinephrine acts on vascular alpha-1 adrenoceptors to constrict systemic arterioles (raising total peripheral resistance) and capacitance veins (restoring venous return), while acting on cardiac beta-1 receptors to induce positive chronotropy (tachycardia) and positive inotropy. Simultaneously, sympathetic beta-1 stimulation of renal juxtaglomerular granular cells promotes renin secretion, activating the renin–angiotensin–aldosterone system (RAAS) to conserve Na+ and water over minutes to hours.',
+    '',
+    '4. Clinical & Pharmacological Correlations',
+    'Pharmacological vasodilators such as hydralazine or dihydropyridine calcium-channel blockers (nifedipine) lower systemic vascular resistance rapidly and provoke baroreceptor-mediated reflex tachycardia, which is commonly blunted by co-administering a beta-blocker. Conversely, carotid sinus hypersensitivity causes exaggerated vagal bradycardia upon neck compression, whereas autonomic neuropathy in long-standing diabetes mellitus impairs baroreflex vasoconstriction and produces severe orthostatic hypotension (a systolic drop >= 20 mmHg within 3 minutes of standing).',
+  ].join('\n');
+
+  const hapFullDocumentText = [
+    'K.V.S.R. SIDDHARTHA COLLEGE OF PHARMACEUTICAL SCIENCES, VIJAYAWADA',
+    'SUBJECT: HUMAN ANATOMY & PHYSIOLOGY I (I B.PHARM — UNIT 1 LECTURE COMPENDIUM)',
+    '========================================================================',
+    '',
+    'CHAPTER 1: CELL & MEMBRANE PHYSIOLOGY — PLASMA MEMBRANE TRANSPORT & TONICITY',
+    hapTopic1Detailed,
+    '',
+    '========================================================================',
+    'CHAPTER 2: AUTONOMIC & CARDIOVASCULAR CONTROL — BARORECEPTOR REFLEX & AUTONOMIC HOMEOSTASIS',
+    hapTopic2Detailed,
+  ].join('\n');
+
+  const paTopic1Detailed = [
+    '1. Requirements & Examples of Primary Standard Substances',
+    'Volumetric titrimetry relies on accurately known reagent concentrations. A primary standard is an ultra-pure reference compound from which a solution of exact molarity can be prepared directly by weighing and dissolving to a defined volumetric mark without further standardization. An ideal primary standard must satisfy strict Indian Pharmacopoeia (IP) and analytical criteria: (1) high assay purity (>= 99.9%), (2) complete stability in air without absorbing moisture (non-hygroscopic, non-deliquescent) or reacting with atmospheric CO2, (3) high equivalent weight to minimize relative weighing errors on an analytical balance, (4) ready solubility in the chosen titration solvent, and (5) rapid, stoichiometric reaction with the analyte. Classic acidimetric/alkalimetric primary standards include potassium hydrogen phthalate (KHP, C8H5KO4, MW 204.22 g/mol) for standardizing bases, anhydrous sodium carbonate (Na2CO3, MW 105.99 g/mol) or oxalic acid dihydrate for standardizing acids, potassium dichromate (K2Cr2O7) in redox titrations, and AR-grade sodium chloride in argentometry.',
+    '',
+    '2. Standardization of Secondary Standards (NaOH and HCl)',
+    'Sodium hydroxide (NaOH) pellets are strongly hygroscopic and rapidly absorb atmospheric carbon dioxide to form surface sodium carbonate (Na2CO3), while concentrated hydrochloric acid loses HCl vapor and varies slightly in assay strength. Both are therefore secondary standards whose exact normality must be established against a primary standard prior to assaying pharmaceutical raw materials. To prepare carbonate-free 0.1 M NaOH, boiled and cooled CO2-free distilled water is used, and aliquots are titrated against accurately dried KHP (dried at 110–120 °C for 2 hours). At the equivalence point, all weak acid KHP has been converted to the weakly basic potassium sodium phthalate salt, yielding an equivalence pH near 8.5–9.0.',
+    '',
+    '3. Acid-Base Indicator Theory & Equivalence-Point Matching',
+    'Acid-base indicators are intensely colored weak organic acids (HIn) or weak bases (InOH) whose unionized and ionized conjugate forms differ markedly in electronic absorption spectra. According to the Ostwald indicator equation, pH = pK_In + log([In-]/[HIn]); the human eye detects a clear color transition over approximately a 2-pH-unit interval (pK_In +/- 1). Selecting the correct indicator requires matching its transition interval to the steepest vertical inflection segment of the titration curve around the equivalence point:',
+    '- Strong Acid vs Strong Base (e.g., HCl vs NaOH): vertical pH inflection spans pH 3.5 to 10.5; methyl orange (3.1–4.4), methyl red (4.2–6.2), and phenolphthalein (8.2–10.0) are all suitable.',
+    '- Weak Acid vs Strong Base (e.g., KHP or acetic acid vs NaOH): equivalence pH lies around 8.5–9.2; phenolphthalein (colorless in acid to pink in alkali, pH 8.2–10.0) or thymol blue (8.0–9.6) must be used. Using methyl orange causes a premature endpoint error before complete neutralization.',
+    '- Strong Acid vs Weak Base (e.g., HCl vs NH4OH or Na2CO3): equivalence pH lies around 4.5–5.5; methyl orange or methyl red is required.',
+  ].join('\n');
+
+  const paTopic2Detailed = [
+    '1. Purpose & Legal Basis of Pharmacopoeial Limit Tests',
+    'Pharmaceutical active ingredients and excipients frequently retain trace inorganic impurities (chlorides, sulfates, iron, arsenic, heavy metals) originating from synthetic solvents, starting materials, catalysts, water supply, or stainless-steel reactor vessels. Rather than performing full gravimetric assays for trace impurities, pharmacopoeias (IP, BP, USP) specify limit tests—semi-quantitative comparative tests designed to confirm that an impurity does not exceed a prescribed safe upper threshold. Both the Test solution (prepared from the specified weight of sample) and the Standard solution (prepared with an exact known quantity of standard ion) are developed simultaneously under identical temperature, reagent volume, acid strength, and illumination in matched flat-bottomed Nessler cylinders.',
+    '',
+    '2. Indian Pharmacopoeia (IP) Limit Test for Chlorides',
+    'Principle: Soluble chloride ions react with silver nitrate (AgNO3) in dilute nitric acid (HNO3) medium to form an insoluble colloidal precipitate of silver chloride (AgCl), observed visually as turbidity or opalescence:',
+    '  Cl- + AgNO3  --(dil. HNO3)-->  AgCl (opalescence) + NO3-',
+    'Role of Dilute Nitric Acid: Nitric acid suppresses the precipitation of competing silver salts of weak acids such as carbonate (Ag2CO3), phosphate (Ag3PO4), and oxalate, ensuring selective reaction with chloride while promoting uniform colloidal dispersion.',
+    'Procedure & Evaluation: Equal volumes (10 mL) of dilute HNO3 and 1 mL of 0.1 M AgNO3 are added to both the sample solution and the standard chloride solution (prepared using 10 mL of 25 ppm Cl- standard). Both Nessler cylinders are diluted to 50 mL, stirred immediately with a glass rod, protected from direct bright light (which photodecomposes AgCl into metallic silver), and allowed to stand for 5 minutes. Viewed transversely against a black background, if the opalescence produced by the sample is less intense than that of the standard cylinder, the sample passes the IP Limit Test for Chlorides.',
+    '',
+    '3. Indian Pharmacopoeia (IP) Limit Test for Sulfates',
+    'Principle: Sulfate ions react with barium chloride (BaCl2) in hydrochloric acid medium to produce finely divided insoluble barium sulfate (BaSO4) turbidity:',
+    '  SO4^2- + BaCl2  --(dil. HCl + ethanolic K2SO4)-->  BaSO4 (turbidity) + 2 Cl-',
+    'Role of Special Reagents: (a) Dilute HCl prevents precipitation of barium carbonate or barium phosphate and accelerates crystal nucleation. (b) Barium sulfate reagent contains BaCl2, sulfate-free alcohol (which lowers BaSO4 solubility and stabilizes supersaturation), and a minute seeding quantity of potassium sulfate (K2SO4), which acts as nucleation centers so uniform fine microcrystals form rapidly and comparably in both cylinders. After standing 5 minutes, sample turbidity must not exceed the standard sulfate cylinder (prepared with 1.0 mL of 0.1089% w/v K2SO4 standard solution).',
+  ].join('\n');
+
+  const paFullDocumentText = [
+    'K.V.S.R. SIDDHARTHA COLLEGE OF PHARMACEUTICAL SCIENCES, VIJAYAWADA',
+    'SUBJECT: PHARMACEUTICAL ANALYSIS I (I B.PHARM — VOLUMETRIC STANDARDS & IP LIMIT TESTS)',
+    '========================================================================',
+    '',
+    'CHAPTER 1: VOLUMETRIC STANDARDS & INDICATORS — PRIMARY STANDARDS & ACID-BASE INDICATORS',
+    paTopic1Detailed,
+    '',
+    '========================================================================',
+    'CHAPTER 2: PHARMACOPOEIAL LIMIT TESTS — IP LIMIT TESTS FOR CHLORIDE & SULFATE',
+    paTopic2Detailed,
+  ].join('\n');
 
   const studyDocs: StudyDoc[] = [
     {
@@ -783,31 +822,40 @@ export function createDemoSeedData(): SeedDataset {
       batchIds: ['batch_ibpharm_2026_27'],
       teacherIds: [teacher1Uid, teacher2Uid],
       published: true,
+      fullSourceText: hapFullDocumentText,
       topics: [
         {
           id: 'doc_hap_t1',
+          chapterTitle: 'Chapter 1: Cell & Membrane Physiology',
           title: 'Plasma Membrane Transport & Tonicity',
-          summary: 'Active Na+/K+-ATPase transport, facilitated diffusion, and osmotic behavior of erythrocytes in isotonic, hypotonic, and hypertonic saline.',
+          summary: 'Fluid mosaic bilayer architecture, Fick’s simple diffusion, GLUT saturation kinetics, erythrocyte tonicity responses, and electrogenic 3 Na+/2 K+-ATPase transport.',
           keyPoints: [
-            'Na+/K+-ATPase exports 3 Na+ and imports 2 K+ per ATP molecule hydrolyzed.',
-            '0.9% w/v NaCl is isotonic with human plasma; <0.9% causes hemolysis.',
-            'Simple diffusion rate scales directly with surface area and concentration gradient.',
+            'Na+/K+-ATPase exports 3 Na+ and imports 2 K+ per ATP hydrolyzed, maintaining resting potential and driving secondary co-transport.',
+            '0.9% w/v NaCl is isotonic with plasma; hypertonic saline causes crenation and hypotonic fluids cause osmotic hemolysis.',
+            'Simple diffusion follows Fick’s law while facilitated carriers display stereospecificity and Tmax saturation.',
+            'Cardiac glycosides (digoxin) inhibit Na+/K+-ATPase, raising intracellular Na+ and cardiac Ca2+ availability.',
           ],
-          sourceExcerpt: 'Biological membranes maintain ionic gradients via primary active transport (3 Na+ out, 2 K+ in). Erythrocytes maintain normal biconcave volume in 0.9% NaCl isotonic saline, undergo crenation in hypertonic media, and swell to hemolysis in hypotonic solutions such as 0.2% NaCl.',
+          sourceExcerpt: hapTopic1Detailed,
           difficulty: 'Easy',
+          readMinutes: 20,
+          quizMinutes: 10,
           order: 1,
         },
         {
           id: 'doc_hap_t2',
+          chapterTitle: 'Chapter 2: Autonomic & Cardiovascular Control',
           title: 'Baroreceptor Reflex & Autonomic Homeostasis',
-          summary: 'Negative-feedback arterial blood pressure control involving carotid sinus stretch receptors, medulla oblongata, and autonomic effectors.',
+          summary: 'Carotid sinus (CN IX) and aortic arch (CN X) baroreceptor projection to the NTS, CVLM/RVLM medullary integration, and orthostatic/hemorrhagic compensation.',
           keyPoints: [
-            'Drop in mean arterial pressure decreases baroreceptor firing along CN IX and X.',
-            'Medullary vasomotor center reduces vagal tone and raises sympathetic vasoconstriction.',
-            'Venous return, heart rate, and total peripheral resistance rise to restore perfusion.',
+            'Carotid sinus afferents travel via CN IX (Hering’s nerve) and aortic arch afferents via CN X to the medullary NTS.',
+            'Hypertension stimulates NTS -> vagal M2 bradycardia plus CVLM GABA inhibition of RVLM sympathetic outflow.',
+            'Hypovolemia reduces baroreceptor firing, disinhibiting RVLM alpha-1 vasoconstriction, beta-1 tachycardia, and RAAS renin release.',
+            'Direct vasodilators provoke reflex tachycardia; autonomic neuropathy causes orthostatic hypotension (>= 20 mmHg systolic fall).',
           ],
-          sourceExcerpt: 'Short-term arterial pressure homeostasis relies on carotid sinus and aortic arch baroreceptors projecting to the nucleus tractus solitarius. During acute hypovolemia, reduced baroreceptor stretch disinhibits sympathetic outflow, elevating heart rate and arteriolar resistance.',
+          sourceExcerpt: hapTopic2Detailed,
           difficulty: 'Hard',
+          readMinutes: 20,
+          quizMinutes: 10,
           order: 2,
         },
       ],
@@ -827,31 +875,40 @@ export function createDemoSeedData(): SeedDataset {
       batchIds: ['batch_ibpharm_2026_27'],
       teacherIds: [teacher1Uid, teacher2Uid],
       published: true,
+      fullSourceText: paFullDocumentText,
       topics: [
         {
           id: 'doc_pa_t1',
+          chapterTitle: 'Chapter 1: Volumetric Standards & Indicators',
           title: 'Primary Standards & Acid-Base Indicators',
-          summary: 'Criteria for primary standard substances (KHP, anhydrous Na2CO3) and selecting indicators based on equivalence-point pH.',
+          summary: 'IP criteria for primary standard substances (KHP, anhydrous Na2CO3), standardization of hygroscopic secondary bases, and Ostwald indicator equivalence matching.',
           keyPoints: [
-            'Primary standards must be non-hygroscopic, high purity (>=99.9%), and chemically stable.',
-            'NaOH absorbs moisture and CO2, requiring standardization against KHP.',
-            'Weak acid–strong base titrations require alkaline indicators like phenolphthalein (pH 8.2–10.0).',
+            'Primary standards require >=99.9% purity, non-hygroscopic stability, high equivalent weight, and clean stoichiometry.',
+            'NaOH absorbs moisture and atmospheric CO2, requiring standardization against dried KHP (MW 204.22 g/mol).',
+            'Indicator transition spans pK_In +/- 1 (~2 pH units) and must match the steepest equivalence-point inflection.',
+            'Weak acid vs strong base requires alkaline indicators like phenolphthalein (pH 8.2–10.0), not methyl orange.',
           ],
-          sourceExcerpt: 'In volumetric analysis, primary standards allow direct preparation of exact molarity solutions. Strong bases such as NaOH are secondary standards standardized with potassium hydrogen phthalate using phenolphthalein, whose transition matches the basic equivalence pH of weak-acid salts.',
+          sourceExcerpt: paTopic1Detailed,
           difficulty: 'Medium',
+          readMinutes: 20,
+          quizMinutes: 10,
           order: 1,
         },
         {
           id: 'doc_pa_t2',
+          chapterTitle: 'Chapter 2: Pharmacopoeial Limit Tests',
           title: 'IP Limit Tests for Chloride & Sulfate',
-          summary: 'Turbidimetric and opalescence comparison principles in Nessler cylinders per Indian Pharmacopoeia procedures.',
+          summary: 'Indian Pharmacopoeia comparative Nessler cylinder procedures, reagent selectivity with HNO3/HCl, ethanolic K2SO4 seeding, and pass/fail visual evaluation.',
           keyPoints: [
-            'Chloride limit test forms AgCl opalescence with AgNO3 in dilute HNO3.',
-            'Sulfate limit test precipitates BaSO4 using ethanolic BaCl2 seeded with K2SO4.',
-            'Sample turbidity must not exceed standard Nessler cylinder turbidity under identical illumination.',
+            'Chloride limit test forms AgCl opalescence with 0.1 M AgNO3 in dilute HNO3, avoiding light exposure during 5-minute standing.',
+            'Dilute HNO3 prevents precipitation of interfering silver carbonate, phosphate, or oxalate salts.',
+            'Sulfate limit test precipitates BaSO4 using BaCl2 in HCl with ethanolic K2SO4 seeding reagent for uniform crystal nucleation.',
+            'Sample opalescence/turbidity in matched Nessler cylinders must never exceed the parallel standard cylinder.',
           ],
-          sourceExcerpt: 'Pharmacopoeial limit tests control trace inorganic impurities in raw APIs. Chloride reacts with silver nitrate in nitric acid to yield AgCl opalescence, whereas sulfate precipitates as uniform barium sulfate microcrystals in the presence of ethanolic potassium sulfate seeding reagent.',
+          sourceExcerpt: paTopic2Detailed,
           difficulty: 'Medium',
+          readMinutes: 20,
+          quizMinutes: 10,
           order: 2,
         },
       ],

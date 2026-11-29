@@ -1,21 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import mammoth from 'mammoth';
 import { ref, uploadBytes } from 'firebase/storage';
-import { BookOpen, FileUp, Layers, Sparkles } from 'lucide-react';
+import { BookOpen, FileUp, Sparkles } from 'lucide-react';
 import { storage } from '../firebase';
 import { useApp } from '../context/AppContext';
 import type {
   BloomLevel,
-  Flashcard,
   QuestionType,
   Quiz,
   QuizDifficultyParam,
   QuizMode,
   QuizParams,
 } from '../types';
-import { scheduleNextLeitnerBox } from '../utils/leitner';
 import { buildTopicsSourceContent, getAccessibleStudyDocs } from '../utils/docTopics';
 import { computeProgressiveStageCounts } from '../utils/quizScoring';
+import { safeFetchJson } from '../utils/safeJson';
 
 const ALL_TYPES: QuestionType[] = [
   'MCQ',
@@ -51,7 +50,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
   initialTopicPrompt,
   onLaunchQuiz,
 }) => {
-  const { currentUser, institute, batches, studyDocs, authMode, saveQuiz, saveFlashcards, addToast } = useApp();
+  const { currentUser, institute, batches, studyDocs, authMode, saveQuiz, addToast } = useApp();
 
   const studentBatches = useMemo(
     () => batches.filter((b) => currentUser?.batchIds.includes(b.id)),
@@ -99,7 +98,6 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
   const [summaryResult, setSummaryResult] = useState<{
     summary: string;
     keyPoints: string[];
-    flashcards: Array<{ front: string; back: string }>;
   } | null>(null);
 
   const accessibleDocs = useMemo(
@@ -211,7 +209,11 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
     };
 
     try {
-      const resp = await fetch('/api/ai/generate-quiz', {
+      const res = await safeFetchJson<{
+        title?: string;
+        questions?: Quiz['questions'];
+        error?: string;
+      }>('/api/ai/generate-quiz', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -223,9 +225,9 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
           fileData,
         }),
       });
-      const json = await resp.json();
-      if (!resp.ok) {
-        setError(json.error || 'Quiz generation failed.');
+      const generatedQuestions = res.data?.questions;
+      if (!res.ok || !generatedQuestions) {
+        setError(res.error || 'Quiz generation failed.');
         setGenerating(false);
         return;
       }
@@ -235,11 +237,11 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
         instituteId: institute.id,
         instituteAdminUid: institute.adminUid,
         ownerId: currentUser?.uid || 'student',
-        title: json.title || `${subject} — ${chapter}`,
+        title: res.data?.title || `${subject} — ${chapter}`,
         visibility: 'private',
         ...(activeDocMeta ? { docId: activeDocMeta.docId, topicIds: activeDocMeta.topicIds } : {}),
         params,
-        questions: json.questions,
+        questions: generatedQuestions,
         createdAt: new Date().toISOString(),
       };
       await saveQuiz(newQuiz);
@@ -260,36 +262,25 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
     setError('');
     setGenerating(true);
     try {
-      const resp = await fetch('/api/ai/summarize', {
+      const res = await safeFetchJson<{
+        summary: string;
+        keyPoints: string[];
+        error?: string;
+      }>('/api/ai/summarize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sourceText, fileData, subject, chapter, count: 8 }),
+        body: JSON.stringify({ sourceText, fileData, subject, chapter }),
       });
-      const json = await resp.json();
-      if (!resp.ok) {
-        setError(json.error || 'Summarization failed.');
+      if (!res.ok || !res.data) {
+        setError(res.error || 'Summarization failed.');
         setGenerating(false);
         return;
       }
-      setSummaryResult(json);
-
-      if (Array.isArray(json.flashcards) && currentUser) {
-        const schedule = scheduleNextLeitnerBox(1, false);
-        const cards: Flashcard[] = json.flashcards.map((fc: { front: string; back: string }, i: number) => ({
-          id: `fc_${Date.now()}_${i}`,
-          instituteId: institute.id,
-          instituteAdminUid: institute.adminUid,
-          userId: currentUser.uid,
-          subject,
-          chapter,
-          front: fc.front,
-          back: fc.back,
-          box: 1,
-          nextReviewAt: schedule.nextReviewAt,
-        }));
-        await saveFlashcards(cards);
-        addToast('success', `Generated summary and added ${cards.length} flashcards to your Leitner deck.`);
-      }
+      setSummaryResult({
+        summary: res.data.summary || '',
+        keyPoints: res.data.keyPoints || [],
+      });
+      addToast('success', 'Generated chapter summary and key points.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error.');
     } finally {
@@ -303,7 +294,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
         <div>
           <h1 className="font-display text-2xl font-bold">AI Quiz & Study Studio</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Upload notes or images to synthesize tagged quizzes, summaries, and spaced-repetition flashcards.
+            Upload notes or images to synthesize tagged Bloom&apos;s taxonomy quizzes and concise chapter summaries.
           </p>
         </div>
 
@@ -328,7 +319,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                 : 'text-slate-600 dark:text-slate-400'
             }`}
           >
-            Summary & Flashcards
+            Summary & Key Points
           </button>
         </div>
       </div>
@@ -703,9 +694,9 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
             </form>
           ) : (
             <div className="space-y-4">
-              <h2 className="font-display text-base font-semibold">2. AI Summary, Key Points & Flashcard Deck</h2>
+              <h2 className="font-display text-base font-semibold">2. AI Chapter Summary & Key Points</h2>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Extract a concise chapter summary, revision bullets, and 8 Leitner flashcards saved directly to your study deck.
+                Extract a structured summary and high-yield revision bullets directly from your uploaded material.
               </p>
               <button
                 type="button"
@@ -713,8 +704,8 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                 onClick={handleGenerateSummary}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-800 text-white text-sm font-semibold hover:bg-blue-900 disabled:opacity-60"
               >
-                <Layers className="w-4 h-4" />
-                {generating ? 'Extracting summary & flashcards...' : 'Generate Summary & Flashcards'}
+                <BookOpen className="w-4 h-4" />
+                {generating ? 'Extracting summary & key points...' : 'Generate Summary & Key Points'}
               </button>
 
               {summaryResult && (

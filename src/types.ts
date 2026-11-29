@@ -71,6 +71,7 @@ export interface UserProfile {
   teacherIds?: string[];
   xp: number;
   streak: number;
+  battleWins?: number;
   badges: string[];
   lastDisplayNameChangeAt?: string;
   createdAt: string;
@@ -179,6 +180,12 @@ export interface Attempt {
   answers: AttemptAnswer[];
   activities?: QuizActivityEvent[];
   activitySummary?: QuizActivitySummary;
+  readingTimeSec?: number;
+  attemptNumber?: number;
+  battleRank?: number;
+  battlePlayersCount?: number;
+  battleWon?: boolean;
+  xpEarned?: number;
   createdAt: string;
 }
 
@@ -364,11 +371,14 @@ export interface StudyPlanDay {
 
 export interface DocTopic {
   id: string;
+  chapterTitle?: string;
   title: string;
   summary: string;
   keyPoints: string[];
   sourceExcerpt: string;
   difficulty: DifficultyLevel;
+  readMinutes?: number;
+  quizMinutes?: number;
   order: number;
 }
 
@@ -387,7 +397,29 @@ export interface StudyDoc {
   teacherIds?: string[];
   published: boolean;
   topics: DocTopic[];
+  fullSourceText?: string;
   createdAt: string;
   updatedAt?: string;
 }
+
+export interface LeaderboardEntry {
+  uid: string;
+  instituteId: string;
+  instituteCode?: string;
+  displayName: string;
+  avatarColor?: string;
+  batchIds?: string[];
+  totalXp: number;
+  quizXp: number;
+  battleXp: number;
+  quizCount: number;
+  battlePlayed: number;
+  battleWins: number;
+  avgAccuracy: number;
+  level: number;
+  levelTitle: string;
+  isPublic: boolean;
+  updatedAt: string;
+}
+
 

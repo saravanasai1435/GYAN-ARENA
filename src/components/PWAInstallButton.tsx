@@ -72,7 +72,7 @@ export const PWAInstallButton: React.FC = () => {
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
             <div className="w-full max-w-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Install Gyan Arena</h3>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Install KVSR HAPpy LEARN</h3>
                 <button
                   type="button"
                   aria-label="Close iOS install instructions"
@@ -83,7 +83,7 @@ export const PWAInstallButton: React.FC = () => {
                 </button>
               </div>
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Tap the Share button in Safari, then choose Add to Home Screen for offline access to cached quizzes and flashcards.
+                Tap the Share button in Safari, then choose Add to Home Screen for offline access to cached quizzes and study notes.
               </p>
             </div>
           </div>
@@ -111,7 +111,7 @@ export const OfflineBanner: React.FC = () => {
   if (isOnline) return null;
   return (
     <div className="fixed bottom-4 left-4 z-50 rounded-lg bg-amber-600 px-3 py-2 text-xs font-medium text-white shadow-md">
-      Offline Mode — Cached quizzes & flashcards remain available.
+      Offline Mode — Cached quizzes &amp; study notes remain available.
     </div>
   );
 };

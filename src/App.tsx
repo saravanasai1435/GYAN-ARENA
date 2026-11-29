@@ -7,6 +7,7 @@ import { LandingPage } from './components/LandingPage';
 import { AuthModal } from './components/AuthModal';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { WorkspaceShell, type WorkspaceTab } from './components/WorkspaceShell';
+import { BrandWordmark } from './components/BrandWordmark';
 import {
   AdminTeacherDashboard,
   AuditLogView,
@@ -22,33 +23,30 @@ import { BattleRoomView } from './components/BattleRoomView';
 import { StudyDocsView } from './components/StudyDocsView';
 import {
   AnnouncementsView,
-  BookmarksView,
   CertificatesView,
-  FlashcardsView,
   QuestionBankView,
-  SharedQuizzesView,
   StudentDashboardView,
   StudentSettingsView,
-  StudyPlannerView,
 } from './components/StudentToolsViews';
-import type { Assignment, Quiz, QuizMode, QuizShare, QuizSource } from './types';
+import type { Assignment, Quiz, QuizMode, QuizSource } from './types';
 
 interface ActiveQuizSession {
   quiz: Quiz;
   mode: QuizMode;
   source: QuizSource;
   assignment?: Assignment;
-  shareRecord?: QuizShare;
   docId?: string;
   docTitle?: string;
   topicIds?: string[];
   topicTitles?: string[];
+  readingTimeSec?: number;
+  attemptNumber?: number;
 }
 
-const GyanArenaShell: React.FC = () => {
-  const { currentUser, authReady, quizzes, shares, addToast } = useApp();
+const AppShell: React.FC = () => {
+  const { currentUser, authReady, addToast } = useApp();
 
-  const [authModalTab, setAuthModalTab] = useState<'student' | 'institute' | 'register' | null>(() => {
+  const [authModalTab, setAuthModalTab] = useState<'student' | 'staff' | null>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get('studentId')) return 'student';
@@ -62,7 +60,6 @@ const GyanArenaShell: React.FC = () => {
     try {
       const params = new URLSearchParams(window.location.search);
       if (params.get('battle')) return 'battle_rooms';
-      if (params.get('share')) return 'shared_quizzes';
     } catch {
       // ignore
     }
@@ -71,7 +68,6 @@ const GyanArenaShell: React.FC = () => {
 
   const [activeQuizSession, setActiveQuizSession] = useState<ActiveQuizSession | null>(null);
   const [weakTopicsPrompt, setWeakTopicsPrompt] = useState<string>('');
-  const [handledShareParam, setHandledShareParam] = useState(false);
 
   const [initialStudentId] = useState<string>(() => {
     try {
@@ -82,7 +78,6 @@ const GyanArenaShell: React.FC = () => {
     }
   });
 
-  // Reset tab to dashboard cleanly on user role changes
   useEffect(() => {
     if (!currentUser) {
       setActiveQuizSession(null);
@@ -91,35 +86,26 @@ const GyanArenaShell: React.FC = () => {
     try {
       const params = new URLSearchParams(window.location.search);
       const battleParam = params.get('battle');
-      const shareParam = params.get('share');
       if (battleParam) {
         setActiveTab('battle_rooms');
-      } else if (shareParam && !handledShareParam) {
-        setHandledShareParam(true);
-        const code = shareParam.trim().toUpperCase();
-        const share = shares.find((s) => s.code === code);
-        const quiz = quizzes.find((q) => q.id === share?.quizId || q.shareCode === code);
-        if (quiz && share) {
-          setActiveQuizSession({ quiz, mode: 'exam', source: 'shared', shareRecord: share });
-        } else {
-          setActiveTab('shared_quizzes');
-        }
       }
     } catch {
       // ignore
     }
-  }, [currentUser?.uid, shares, quizzes, handledShareParam]);
+  }, [currentUser?.uid]);
 
-  // Wait briefly for initial auth check without flashing if needed
   if (!authReady && !currentUser) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300">
-        <div className="text-sm font-medium">Loading Gyan Arena...</div>
+        <div className="text-sm font-medium flex items-center gap-2">
+          <span>Loading</span>
+          <BrandWordmark />
+          <span>...</span>
+        </div>
       </div>
     );
   }
 
-  // Public Landing Screen when unauthenticated
   if (!currentUser) {
     return (
       <>
@@ -135,7 +121,6 @@ const GyanArenaShell: React.FC = () => {
     );
   }
 
-  // Mandatory First-Login Onboarding Gate for Students
   if (currentUser.role === 'student' && !currentUser.onboardingComplete) {
     return <OnboardingWizard />;
   }
@@ -156,11 +141,12 @@ const GyanArenaShell: React.FC = () => {
           mode={activeQuizSession.mode}
           source={activeQuizSession.source}
           assignment={activeQuizSession.assignment}
-          shareRecord={activeQuizSession.shareRecord}
           docId={activeQuizSession.docId}
           docTitle={activeQuizSession.docTitle}
           topicIds={activeQuizSession.topicIds}
           topicTitles={activeQuizSession.topicTitles}
+          readingTimeSec={activeQuizSession.readingTimeSec}
+          attemptNumber={activeQuizSession.attemptNumber}
           onExit={() => setActiveQuizSession(null)}
           onCreateAnotherTopicQuiz={() => {
             setActiveQuizSession(null);
@@ -202,6 +188,8 @@ const GyanArenaShell: React.FC = () => {
                 docTitle: meta.docTitle,
                 topicIds: meta.topicIds,
                 topicTitles: meta.topicTitles,
+                readingTimeSec: meta.readingTimeSec,
+                attemptNumber: meta.attemptNumber,
               })
             }
           />
@@ -268,26 +256,8 @@ const GyanArenaShell: React.FC = () => {
       case 'question_bank':
         return <QuestionBankView />;
 
-      case 'flashcards':
-        return <FlashcardsView />;
-
-      case 'study_planner':
-        return <StudyPlannerView />;
-
-      case 'shared_quizzes':
-        return (
-          <SharedQuizzesView
-            onLaunchShared={(quiz, share) =>
-              setActiveQuizSession({ quiz, mode: 'exam', source: 'shared', shareRecord: share })
-            }
-          />
-        );
-
       case 'announcements':
         return <AnnouncementsView />;
-
-      case 'bookmarks':
-        return <BookmarksView />;
 
       case 'certificates':
         return <CertificatesView />;
@@ -315,7 +285,7 @@ export default function App() {
     <ErrorBoundary>
       <AppProvider>
         <OfflineBanner />
-        <GyanArenaShell />
+        <AppShell />
         <ToastContainer />
       </AppProvider>
     </ErrorBoundary>

@@ -13,7 +13,7 @@ interface StudyStreakWidgetProps {
   userId: string;
   recordedStreak: number;
   attempts: Attempt[];
-  flashcards: Flashcard[];
+  flashcards?: Flashcard[];
   submissions?: Submission[];
   onPracticeToday?: () => void;
 }
@@ -65,7 +65,7 @@ export const StudyStreakWidget: React.FC<StudyStreakWidgetProps> = ({
   userId,
   recordedStreak,
   attempts,
-  flashcards,
+  flashcards = [],
   submissions = [],
   onPracticeToday,
 }) => {
@@ -231,7 +231,7 @@ export const StudyStreakWidget: React.FC<StudyStreakWidgetProps> = ({
               const isSelected = cell.dateKey === selectedDateKey;
               const act = cell.activity;
               const ariaLabel = act
-                ? `${cell.dateKey}: ${act.quizzesCount} quizzes, ${act.questionsAnswered} questions, ${act.flashcardsCount} flashcards`
+                ? `${cell.dateKey}: ${act.quizzesCount} quizzes, ${act.questionsAnswered} questions`
                 : `${cell.dateKey}: No recorded study activity`;
 
               return (
@@ -262,7 +262,6 @@ export const StudyStreakWidget: React.FC<StudyStreakWidgetProps> = ({
               <span className="font-mono tabular-nums">
                 {selectedActivity.quizzesCount} {selectedActivity.quizzesCount === 1 ? 'quiz' : 'quizzes'},{' '}
                 {selectedActivity.questionsAnswered} Qs
-                {selectedActivity.flashcardsCount > 0 ? `, ${selectedActivity.flashcardsCount} cards` : ''}
                 {selectedActivity.avgAccuracy !== null ? ` (${selectedActivity.avgAccuracy}% avg)` : ''}
               </span>
             ) : (

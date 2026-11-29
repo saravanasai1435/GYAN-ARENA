@@ -15,9 +15,9 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Gyan Arena',
-          short_name: 'GyanArena',
-          description: 'Institute-managed AI learning platform for quizzes, battle rooms, assignments, and analytics.',
+          name: 'KVSR HAPpy LEARN',
+          short_name: 'KVSR HAP LEARN',
+          description: 'KVSR College B.Pharm learning portal for topic-by-topic PDF reading, Bloom evaluations, battle rooms, and progress analytics.',
           theme_color: '#1E40AF',
           background_color: '#F8FAFC',
           display: 'standalone',
@@ -46,7 +46,7 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          navigateFallbackDenylist: [/^\/api\//, /^\/ws\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/\.netlify\/functions\//, /^\/ws\//],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           runtimeCaching: [
             {

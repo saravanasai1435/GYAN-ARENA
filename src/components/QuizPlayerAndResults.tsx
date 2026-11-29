@@ -1,18 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Bookmark,
   CheckCircle2,
   Clock,
   Flag,
   HelpCircle,
   Maximize2,
   Minimize2,
-  Share2,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
-  X,
   XCircle,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -23,28 +20,54 @@ import type {
   QuizActivityEvent,
   QuizActivityType,
   QuizMode,
-  QuizShare,
   QuizSource,
   Submission,
 } from '../types';
+import { computeAttemptXpGain } from '../utils/leveling';
 import {
+  computeStudentCurriculumProgress,
+  getAccessibleStudyDocs,
+  TOPIC_COMPLETION_MIN_ACCURACY,
+} from '../utils/docTopics';
+import {
+  computeBloomBreakdown,
   computeStageBreakdown,
   computeWeakTopics,
+  formatDurationCompact,
+  generateWhereToImproveAdvice,
+  getShuffledMatchRightOptions,
   scoreQuizAttempt,
   summarizeQuizActivities,
 } from '../utils/quizScoring';
-import { QRCodeBox } from './QRCodeBox';
+import { safeFetchJson } from '../utils/safeJson';
+
+function formatReadableAnswer(raw: string | undefined): string {
+  if (!raw || !raw.trim()) return 'Unanswered';
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const obj = JSON.parse(trimmed) as Record<string, string>;
+      return Object.entries(obj)
+        .map(([k, v]) => `${k} -> ${v}`)
+        .join(' | ');
+    } catch {
+      return trimmed;
+    }
+  }
+  return trimmed;
+}
 
 interface QuizPlayerProps {
   quiz: Quiz;
   mode: QuizMode;
   source: QuizSource;
   assignment?: Assignment;
-  shareRecord?: QuizShare;
   docId?: string;
   docTitle?: string;
   topicIds?: string[];
   topicTitles?: string[];
+  readingTimeSec?: number;
+  attemptNumber?: number;
   onExit: () => void;
   onCreateAnotherTopicQuiz?: () => void;
   onGenerateWeakTopicsQuiz: (weakTopicsText: string) => void;
@@ -55,11 +78,12 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
   mode,
   source,
   assignment,
-  shareRecord,
   docId,
   docTitle,
   topicIds,
   topicTitles,
+  readingTimeSec,
+  attemptNumber,
   onExit,
   onCreateAnotherTopicQuiz,
   onGenerateWeakTopicsQuiz,
@@ -67,15 +91,10 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
   const {
     currentUser,
     institute,
-    batches,
-    users,
-    bookmarks,
+    attempts,
     studyDocs,
     recordAttempt,
     submitAssignment,
-    recordShareAttempt,
-    createQuizShare,
-    toggleBookmark,
     addToast,
   } = useApp();
 
@@ -121,12 +140,9 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
     currentIndexRef.current = currentIndex;
   }, [currentIndex]);
 
-  // AI Tutor & Share Modals
+  // AI Tutor
   const [tutorExplanations, setTutorExplanations] = useState<Record<string, string>>({});
   const [tutorLoadingId, setTutorLoadingId] = useState<string | null>(null);
-  const [shareModalOpen, setShareModalOpen] = useState(false);
-  const [shareVisibility, setShareVisibility] = useState<QuizShare['visibility']>('public_link');
-  const [activeShare, setActiveShare] = useState<QuizShare | null>(shareRecord || null);
 
   const currentQuestion = questions[currentIndex];
 
@@ -274,7 +290,7 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
       document.exitFullscreen().catch(() => {});
     }
 
-    const attempt: Attempt = {
+    const baseAttempt: Attempt = {
       id: `att_${Date.now()}`,
       instituteId: institute.id,
       instituteAdminUid: institute.adminUid,
@@ -288,6 +304,8 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
       ...(docTitle || matchedDoc?.title ? { docTitle: docTitle || matchedDoc?.title } : {}),
       ...(resolvedTopicIds?.length ? { topicIds: resolvedTopicIds } : {}),
       ...(resolvedTopicTitles?.length ? { topicTitles: resolvedTopicTitles } : {}),
+      ...(typeof readingTimeSec === 'number' && readingTimeSec > 0 ? { readingTimeSec: Math.round(readingTimeSec) } : {}),
+      ...(typeof attemptNumber === 'number' && attemptNumber >= 1 ? { attemptNumber: Math.round(attemptNumber) } : {}),
       params: quiz.params,
       score: scored.score,
       maxScore: scored.maxScore,
@@ -297,6 +315,10 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
       activities: recordedActivities,
       activitySummary,
       createdAt: new Date().toISOString(),
+    };
+    const attempt: Attempt = {
+      ...baseAttempt,
+      xpEarned: computeAttemptXpGain(baseAttempt),
     };
 
     await recordAttempt(attempt);
@@ -324,10 +346,6 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
       await submitAssignment(sub);
     }
 
-    if (shareRecord) {
-      await recordShareAttempt(shareRecord.id, scored.accuracy);
-    }
-
     setSubmittedAttempt(attempt);
     addToast('success', `Quiz submitted — Accuracy ${scored.accuracy}%`);
   };
@@ -338,7 +356,7 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
     const ans = submittedAttempt.answers.find((a) => a.questionId === qId);
     setTutorLoadingId(qId);
     try {
-      const resp = await fetch('/api/ai/explain', {
+      const res = await safeFetchJson<{ explanation?: string; error?: string }>('/api/ai/explain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -350,10 +368,9 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
           mode: tutorMode,
         }),
       });
-      const json = await resp.json();
       setTutorExplanations((prev) => ({
         ...prev,
-        [qId]: json.explanation || json.error || 'No explanation available.',
+        [qId]: res.data?.explanation || res.error || 'No explanation available.',
       }));
     } catch {
       addToast('error', 'Could not reach AI tutor.');
@@ -362,20 +379,29 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
     }
   };
 
-  const handleOpenShare = async () => {
-    const created = await createQuizShare(
-      quiz,
-      shareVisibility,
-      currentUser?.batchIds,
-      users.filter((u) => u.role === 'student').slice(0, 5).map((u) => u.uid)
-    );
-    setActiveShare(created);
-    setShareModalOpen(true);
-  };
-
   if (submittedAttempt) {
     const weakTopics = computeWeakTopics(submittedAttempt.answers, 70);
     const stageBreakdown = computeStageBreakdown(submittedAttempt.answers);
+    const bloomBreakdown = computeBloomBreakdown(submittedAttempt.answers);
+    const improveAdvice = generateWhereToImproveAdvice(submittedAttempt.answers);
+
+    const accessibleDocs = currentUser
+      ? getAccessibleStudyDocs(studyDocs, currentUser.role, currentUser.batchIds || [])
+      : [];
+    const mergedAttempts = attempts.some((a) => a.id === submittedAttempt.id)
+      ? attempts
+      : [submittedAttempt, ...attempts];
+    const curriculumProgress = currentUser
+      ? computeStudentCurriculumProgress(accessibleDocs, mergedAttempts, currentUser.uid)
+      : null;
+
+    const evaluatedTopicIds = new Set(submittedAttempt.topicIds || topicIds || []);
+    const evaluatedTopicItems = curriculumProgress
+      ? curriculumProgress.perTopic.filter((pt) => evaluatedTopicIds.has(pt.topic.id))
+      : [];
+    const primaryTopicItem = evaluatedTopicItems[0] || null;
+    const topicPassed = submittedAttempt.accuracy >= TOPIC_COMPLETION_MIN_ACCURACY;
+
     const activitySummary =
       submittedAttempt.activitySummary ||
       summarizeQuizActivities(submittedAttempt.activities || activities, usedFullscreen);
@@ -402,17 +428,9 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-blue-800 text-blue-800 dark:text-blue-400 bg-white dark:bg-slate-900 text-xs font-semibold hover:bg-blue-50 dark:hover:bg-blue-950/30"
               >
                 <Sparkles className="w-4 h-4" />
-                Create Another Quiz on This Topic
+                Back to Topics (New Questions on Next Attempt)
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleOpenShare}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium"
-            >
-              <Share2 className="w-4 h-4" />
-              Share Quiz
-            </button>
             <button
               type="button"
               onClick={onExit}
@@ -426,26 +444,158 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
         {/* Score Summary Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-            <p className="text-xs text-slate-500">Score</p>
-            <p className="font-mono text-2xl font-bold mt-1 tabular-nums">
-              {submittedAttempt.score} / {submittedAttempt.maxScore}
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-            <p className="text-xs text-slate-500">Accuracy</p>
+            <p className="text-xs text-slate-500">Accuracy & Score</p>
             <p className="font-mono text-2xl font-bold mt-1 tabular-nums">{submittedAttempt.accuracy}%</p>
-          </div>
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-            <p className="text-xs text-slate-500">Avg Time / Question</p>
-            <p className="font-mono text-2xl font-bold mt-1 tabular-nums">
-              {Math.round(submittedAttempt.timeTakenSec / Math.max(1, questions.length))}s
+            <p className="font-mono text-[11px] text-slate-500 mt-1 tabular-nums">
+              {submittedAttempt.score} / {submittedAttempt.maxScore} ·{' '}
+              <span className="text-emerald-700 dark:text-emerald-400">
+                +{computeAttemptXpGain(submittedAttempt)} XP
+              </span>
             </p>
           </div>
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-            <p className="text-xs text-slate-500">Weak Topics Flagged</p>
-            <p className="font-mono text-2xl font-bold mt-1 tabular-nums">{weakTopics.length}</p>
+            <p className="text-xs text-slate-500">Time Taken to Answer</p>
+            <p className="font-mono text-2xl font-bold mt-1 tabular-nums">
+              {formatDurationCompact(submittedAttempt.timeTakenSec)}
+            </p>
+            <p className="font-mono text-[11px] text-slate-500 mt-1 tabular-nums">
+              Avg {Math.round(submittedAttempt.timeTakenSec / Math.max(1, questions.length))}s / question
+              {submittedAttempt.readingTimeSec
+                ? ` · Read ${formatDurationCompact(submittedAttempt.readingTimeSec)}`
+                : ''}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+            <p className="text-xs text-slate-500">Curriculum Standing</p>
+            <p className="font-mono text-2xl font-bold mt-1 tabular-nums">
+              {curriculumProgress && curriculumProgress.totalTopics > 0
+                ? `${curriculumProgress.completedTopics} / ${curriculumProgress.totalTopics}`
+                : `${questions.length - weakTopics.length} / ${questions.length}`}
+            </p>
+            <p className="text-[11px] text-slate-500 mt-1">
+              {curriculumProgress && curriculumProgress.totalTopics > 0
+                ? `Topics completed (${curriculumProgress.completionPercent}%)`
+                : 'Sections cleared'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
+            <p className="text-xs text-slate-500">Attempts to Complete</p>
+            <p className="font-mono text-2xl font-bold mt-1 tabular-nums">
+              {primaryTopicItem
+                ? primaryTopicItem.attemptsToComplete !== null
+                  ? `${primaryTopicItem.attemptsToComplete}`
+                  : `${primaryTopicItem.attemptsCount}`
+                : `${submittedAttempt.attemptNumber || 1}`}
+            </p>
+            <p className="text-[11px] mt-1">
+              {primaryTopicItem ? (
+                primaryTopicItem.completed ? (
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    Completed in {primaryTopicItem.attemptsToComplete} attempt(s)
+                  </span>
+                ) : (
+                  <span className="font-semibold text-amber-700 dark:text-amber-400">
+                    Need {TOPIC_COMPLETION_MIN_ACCURACY}%+ to complete
+                  </span>
+                )
+              ) : (
+                <span className="text-slate-500">
+                  {topicPassed ? 'Passing evaluation' : 'Retry recommended'}
+                </span>
+              )}
+            </p>
           </div>
         </div>
+
+        {/* Topic Completion & Where to Improve Card */}
+        <div
+          className={`rounded-xl border p-6 space-y-4 ${
+            topicPassed
+              ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/15'
+              : 'border-amber-300 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/15'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-bold">
+                Topic Evaluation Standing & Where to Improve
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                {topicPassed
+                  ? `Topic marked Completed (${submittedAttempt.accuracy}% achieved; ${TOPIC_COMPLETION_MIN_ACCURACY}%+ required). Completed topics now appear green in your Topic Library.`
+                  : `Score ${submittedAttempt.accuracy}% is below the ${TOPIC_COMPLETION_MIN_ACCURACY}% completion threshold — topic remains uncompleted. Review below and re-attempt with fresh questions.`}
+              </p>
+            </div>
+            <span
+              className={`px-3 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                topicPassed
+                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200'
+                  : 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200'
+              }`}
+            >
+              {topicPassed ? 'Completed' : 'Uncompleted — Needs Retry'}
+            </span>
+          </div>
+
+          <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+            {improveAdvice.suggestions.map((tip, idx) => (
+              <li key={idx} className="flex items-start gap-2">
+                <span className="font-mono font-bold text-blue-800 dark:text-blue-400">•</span>
+                <span>{tip}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Bloom's Taxonomy Evaluation Breakdown */}
+        {bloomBreakdown.some((b) => b.attempted > 0) && (
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+            <div>
+              <h2 className="font-display text-base font-semibold">
+                Bloom&apos;s Taxonomy Understanding Breakdown
+              </h2>
+              <p className="text-xs text-slate-500">
+                Measures recall, conceptual understanding, application, analysis, and evaluation skills.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              {bloomBreakdown.map((bb) => (
+                <div
+                  key={bb.bloomLevel}
+                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3.5 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-800 dark:text-slate-100">
+                      {bb.bloomLevel}
+                    </span>
+                    <span
+                      className={`font-mono font-bold tabular-nums ${
+                        bb.attempted === 0
+                          ? 'text-slate-400'
+                          : bb.accuracy >= 70
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-amber-700 dark:text-amber-400'
+                      }`}
+                    >
+                      {bb.attempted > 0 ? `${bb.accuracy}%` : '—'}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      style={{ width: `${bb.attempted > 0 ? bb.accuracy : 0}%` }}
+                      className={`h-full ${
+                        bb.accuracy >= 70 ? 'bg-emerald-600' : 'bg-amber-500'
+                      }`}
+                    />
+                  </div>
+                  <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                    {bb.correct} / {bb.attempted} correct
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Progressive Stage Performance */}
         {stageBreakdown.some((s) => s.attempted > 0) && (
@@ -593,9 +743,6 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
             <h2 className="font-display text-lg font-semibold">Per-Question Review & AI Tutor</h2>
             {questions.map((q, idx) => {
               const ans = submittedAttempt.answers.find((a) => a.questionId === q.id);
-              const isBookmarked = bookmarks.some(
-                (b) => b.question.id === q.id && b.userId === currentUser?.uid
-              );
               return (
                 <div
                   key={q.id}
@@ -618,38 +765,19 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
                           <XCircle className="w-4 h-4" /> Incorrect
                         </span>
                       )}
-                      <button
-                        type="button"
-                        aria-label={`Bookmark question ${idx + 1}`}
-                        onClick={() =>
-                          currentUser &&
-                          toggleBookmark({
-                            id: `bm_${Date.now()}_${q.id}`,
-                            userId: currentUser.uid,
-                            question: q,
-                            note: '',
-                            createdAt: new Date().toISOString(),
-                          })
-                        }
-                        className={`p-1.5 rounded border ${
-                          isBookmarked
-                            ? 'border-amber-500 text-amber-600 bg-amber-50 dark:bg-amber-950/30'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-500'
-                        }`}
-                      >
-                        <Bookmark className="w-3.5 h-3.5" />
-                      </button>
                     </div>
                   </div>
 
                   <div className="grid sm:grid-cols-2 gap-3 text-xs">
                     <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3">
                       <span className="text-slate-500">Your Answer: </span>
-                      <span className="font-medium">{ans?.selectedAnswer || 'Unanswered'}</span>
+                      <span className="font-medium">{formatReadableAnswer(ans?.selectedAnswer)}</span>
                     </div>
                     <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3">
                       <span className="text-slate-500">Correct Answer: </span>
-                      <span className="font-semibold text-emerald-700 dark:text-emerald-400">{q.correctAnswer}</span>
+                      <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                        {formatReadableAnswer(q.correctAnswer)}
+                      </span>
                     </div>
                   </div>
 
@@ -689,54 +817,6 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
           </div>
         )}
 
-        {/* Share Quiz Modal */}
-        {shareModalOpen && activeShare && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-            <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="font-display text-lg font-bold">Share Quiz</h3>
-                <button type="button" onClick={() => setShareModalOpen(false)} aria-label="Close share dialog">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div>
-                <label htmlFor="share-vis" className="block text-xs font-medium mb-1">Visibility</label>
-                <select
-                  id="share-vis"
-                  value={shareVisibility}
-                  onChange={async (e) => {
-                    const nextVis = e.target.value as QuizShare['visibility'];
-                    setShareVisibility(nextVis);
-                    const updated = await createQuizShare(quiz, nextVis, currentUser?.batchIds);
-                    setActiveShare(updated);
-                  }}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
-                >
-                  <option value="public_link">Public link (any logged-in student)</option>
-                  <option value="batch">Specific batch ({batches[0]?.name})</option>
-                  <option value="students">Specific students</option>
-                </select>
-              </div>
-              <div className="flex items-center gap-4 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
-                <QRCodeBox
-                  value={`${window.location.origin}/?share=${activeShare.code}`}
-                  size={96}
-                  label={`Share QR ${activeShare.code}`}
-                />
-                <div className="space-y-1 min-w-0">
-                  <p className="text-xs text-slate-500">6-Character Share Code</p>
-                  <p className="font-mono text-2xl font-bold tracking-wider">{activeShare.code}</p>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    {window.location.origin}/?share={activeShare.code}
-                  </p>
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-500">
-                Source study material is never exposed to recipients. Attemptors: {activeShare.attemptCount} (Avg {activeShare.avgScore}%).
-              </p>
-            </div>
-          </div>
-        )}
       </div>
     );
   }
@@ -903,6 +983,9 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
 
           {currentQuestion.type === 'Match the following' && currentQuestion.matchPairs && (
             <div className="space-y-3">
+              <p className="text-xs text-slate-500">
+                Match each item on the left with its corresponding option on the right:
+              </p>
               {currentQuestion.matchPairs.map((pair) => {
                 const parsed: Record<string, string> = (() => {
                   try {
@@ -911,13 +994,17 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
                     return {};
                   }
                 })();
-                const rights = currentQuestion.matchPairs!.map((p) => p.right);
+                const rights = getShuffledMatchRightOptions(
+                  currentQuestion.id,
+                  currentQuestion.matchPairs!
+                );
                 return (
-                  <div key={pair.left} className="grid grid-cols-2 gap-3 items-center">
-                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5 text-xs font-medium">
+                  <div key={pair.left} className="grid sm:grid-cols-2 gap-3 items-center">
+                    <div className="rounded-lg border border-slate-200 dark:border-slate-800 p-2.5 text-xs font-medium bg-slate-50/70 dark:bg-slate-950">
                       {pair.left}
                     </div>
                     <select
+                      aria-label={`Match for ${pair.left}`}
                       value={parsed[pair.left] || ''}
                       onChange={(e) => {
                         const next = { ...parsed, [pair.left]: e.target.value };

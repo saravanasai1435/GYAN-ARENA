@@ -208,7 +208,7 @@ export function computeStreakInsights(
   const currentStreak = Math.max(recordedStreak, calculatedStreak);
   const longestStreak = Math.max(longestRun, currentStreak);
 
-  let engagementMessage = 'Complete 1 quick quiz or flashcard review today to start your streak.';
+  let engagementMessage = 'Complete 1 quick quiz or topic evaluation today to start your streak.';
   if (studiedToday && currentStreak >= 5) {
     engagementMessage = `${currentStreak} days strong — studied today and locked in your momentum.`;
   } else if (studiedToday) {

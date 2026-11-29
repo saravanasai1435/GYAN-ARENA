@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Crown, Play, Shield, Swords, Users, Zap } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { Attempt, BattleRoom } from '../types';
+import { computeAttemptXpGain } from '../utils/leveling';
 import { scoreQuizAttempt } from '../utils/quizScoring';
+import { safeFetchJson } from '../utils/safeJson';
 import { QRCodeBox } from './QRCodeBox';
 
 interface LiveRoomState {
@@ -69,12 +71,11 @@ export const BattleRoomView: React.FC = () => {
   const wsRef = useRef<WebSocket | null>(null);
 
   const loadActiveRooms = async () => {
-    try {
-      const resp = await fetch(`/api/battle/rooms?instituteId=${encodeURIComponent(institute.id)}`);
-      const json = await resp.json();
-      if (Array.isArray(json.rooms)) setActiveRooms(json.rooms);
-    } catch {
-      // ignore
+    const res = await safeFetchJson<{ rooms?: BattleRoom[] }>(
+      `/api/battle/rooms?instituteId=${encodeURIComponent(institute.id)}`
+    );
+    if (res.ok && Array.isArray(res.data?.rooms)) {
+      setActiveRooms(res.data.rooms);
     }
   };
 
@@ -101,7 +102,14 @@ export const BattleRoomView: React.FC = () => {
     if (recordedBattleRef.current === roomState.id) return;
     recordedBattleRef.current = roomState.id;
 
-    const myEntry = roomState.players.find((p) => p.userId === currentUser.uid);
+    const myIndex = roomState.players.findIndex((p) => p.userId === currentUser.uid);
+    const myEntry = myIndex >= 0 ? roomState.players[myIndex] : undefined;
+    const myRank = myIndex >= 0 ? myIndex + 1 : undefined;
+    const playersCount = roomState.players.length;
+    const topScore = roomState.players[0]?.score ?? 0;
+    const battleWon = Boolean(
+      playersCount >= 2 && myEntry && myEntry.score > 0 && myEntry.score === topScore
+    );
     const quiz = quizzes.find((q) => q.id === roomState.quizId) || quizzes[0];
     if (!quiz) return;
 
@@ -110,7 +118,7 @@ export const BattleRoomView: React.FC = () => {
       1,
       scored.answers.reduce((sum, a) => sum + a.timeSpentSec, 0)
     );
-    const attempt: Attempt = {
+    const baseAttempt: Attempt = {
       id: `att_battle_${roomState.id}_${currentUser.uid}`,
       instituteId: institute.id,
       instituteAdminUid: institute.adminUid,
@@ -126,7 +134,14 @@ export const BattleRoomView: React.FC = () => {
       accuracy: scored.accuracy,
       timeTakenSec: totalTimeSec,
       answers: scored.answers,
+      ...(myRank ? { battleRank: myRank } : {}),
+      battlePlayersCount: playersCount,
+      battleWon,
       createdAt: new Date().toISOString(),
+    };
+    const attempt: Attempt = {
+      ...baseAttempt,
+      xpEarned: computeAttemptXpGain(baseAttempt),
     };
     recordAttempt(attempt);
   }, [roomState?.status]);
@@ -174,7 +189,7 @@ export const BattleRoomView: React.FC = () => {
     const quiz = quizzes.find((q) => q.id === selectedQuizId);
     if (!quiz || !currentUser) return;
 
-    const resp = await fetch('/api/battle/rooms', {
+    const res = await safeFetchJson<{ room?: LiveRoomState; error?: string }>('/api/battle/rooms', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -189,15 +204,15 @@ export const BattleRoomView: React.FC = () => {
         questionTimeLimitSec: questionLimitSec,
       }),
     });
-    const json = await resp.json();
-    if (!resp.ok) {
-      addToast('error', json.error || 'Could not create battle room.');
+    if (!res.ok || !res.data?.room) {
+      addToast('error', res.error || 'Could not create battle room.');
       return;
     }
+    const createdRoom = res.data.room;
     battleAnswersRef.current = {};
     recordedBattleRef.current = null;
-    setRoomState(json.room);
-    connectToRoomSocket(json.room.code);
+    setRoomState(createdRoom);
+    connectToRoomSocket(createdRoom.code);
     loadActiveRooms();
   };
 
@@ -207,15 +222,16 @@ export const BattleRoomView: React.FC = () => {
       addToast('error', 'Enter a 6-character room code.');
       return;
     }
-    const resp = await fetch(`/api/battle/rooms/${clean}`);
-    const json = await resp.json();
-    if (!resp.ok) {
-      addToast('error', json.error || 'Room not found.');
+    const res = await safeFetchJson<{ room?: LiveRoomState; error?: string }>(
+      `/api/battle/rooms/${clean}`
+    );
+    if (!res.ok || !res.data?.room) {
+      addToast('error', res.error || 'Room not found.');
       return;
     }
     battleAnswersRef.current = {};
     recordedBattleRef.current = null;
-    setRoomState(json.room);
+    setRoomState(res.data.room);
     connectToRoomSocket(clean);
   };
 
@@ -231,11 +247,39 @@ export const BattleRoomView: React.FC = () => {
 
     if (roomState.status === 'finished') {
       const podium = roomState.players.slice(0, 3);
+      const myRank = roomState.players.findIndex((p) => p.userId === currentUser.uid) + 1;
+      const topScore = roomState.players[0]?.score ?? 0;
+      const didWin = roomState.players.length >= 2 && Boolean(me && me.score > 0 && me.score === topScore);
+      const quizForXp = quizzes.find((q) => q.id === roomState.quizId) || quizzes[0];
+      const battleAccuracy = quizForXp ? scoreQuizAttempt(quizForXp, battleAnswersRef.current).accuracy : 0;
+      const battleXpEarned = computeAttemptXpGain({
+        source: 'battle',
+        accuracy: battleAccuracy,
+        score: me?.score || 0,
+        answers: quizForXp?.questions.map((q) => ({
+          questionId: q.id,
+          selectedAnswer: '',
+          correct: false,
+          timeSpentSec: 0,
+          subject: q.subject,
+          chapter: q.chapter,
+          topic: q.topic,
+          difficulty: q.difficulty,
+          bloomLevel: q.bloomLevel,
+          type: q.type,
+        })) || [],
+        battleRank: myRank > 0 ? myRank : undefined,
+        battlePlayersCount: roomState.players.length,
+        battleWon: didWin,
+      });
+
       return (
         <div className="space-y-8">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-medium text-amber-600">Battle Complete · Room {roomState.code}</p>
+              <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                Battle Complete · Room {roomState.code} · {didWin ? 'Victory (+150 Win Bonus)' : `Rank #${myRank || 1}`} · +{battleXpEarned} XP
+              </p>
               <h1 className="font-display text-2xl font-bold mt-1">Final Podium — {roomState.quizTitle}</h1>
             </div>
             <button

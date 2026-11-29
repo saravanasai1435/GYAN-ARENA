@@ -3,21 +3,17 @@ import {
   Award,
   BarChart3,
   Bell,
-  BookMarked,
   BookOpen,
-  Calendar,
   ClipboardList,
   Database,
   FileText,
   Globe,
-  Layers,
   LayoutDashboard,
   LogOut,
   Megaphone,
   Menu,
   Moon,
   Settings,
-  Share2,
   ShieldAlert,
   Sparkles,
   Sun,
@@ -28,6 +24,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { t } from '../i18n/translations';
 import { PWAInstallButton } from './PWAInstallButton';
+import { BrandWordmark } from './BrandWordmark';
 
 export type WorkspaceTab =
   | 'dashboard'
@@ -39,11 +36,7 @@ export type WorkspaceTab =
   | 'batches'
   | 'students'
   | 'question_bank'
-  | 'flashcards'
-  | 'study_planner'
-  | 'shared_quizzes'
   | 'announcements'
-  | 'bookmarks'
   | 'certificates'
   | 'audit_log'
   | 'settings';
@@ -87,10 +80,6 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           { id: 'quiz_studio', label: t(language, 'quizGenerator'), icon: <Sparkles className="w-4 h-4" /> },
           { id: 'assignments', label: t(language, 'assignments'), icon: <ClipboardList className="w-4 h-4" /> },
           { id: 'battle_rooms', label: t(language, 'battleRooms'), icon: <Swords className="w-4 h-4" /> },
-          { id: 'flashcards', label: t(language, 'flashcards'), icon: <Layers className="w-4 h-4" /> },
-          { id: 'study_planner', label: t(language, 'studyPlanner'), icon: <Calendar className="w-4 h-4" /> },
-          { id: 'shared_quizzes', label: t(language, 'sharedQuizzes'), icon: <Share2 className="w-4 h-4" /> },
-          { id: 'bookmarks', label: t(language, 'bookmarks'), icon: <BookMarked className="w-4 h-4" /> },
           { id: 'announcements', label: t(language, 'announcements'), icon: <Megaphone className="w-4 h-4" /> },
           { id: 'certificates', label: 'Certificates', icon: <Award className="w-4 h-4" /> },
           { id: 'settings', label: t(language, 'settings'), icon: <Settings className="w-4 h-4" /> },
@@ -119,9 +108,9 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     <div className="h-full flex flex-col justify-between p-4 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800">
       <div className="space-y-6">
         <div className="px-2 pt-1">
-          <p className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            {t(language, 'brandName')}
-          </p>
+          <div className="text-base sm:text-lg text-slate-900 dark:text-slate-100">
+            <BrandWordmark />
+          </div>
           <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{institute.name}</p>
         </div>
 

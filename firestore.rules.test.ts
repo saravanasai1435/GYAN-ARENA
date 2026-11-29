@@ -29,6 +29,7 @@ test('firestore.rules covers all 17 blueprint paths and blocks privilege escalat
     'match /auditLogs/{logId}',
     'match /notifications/{notificationId}',
     'match /studyDocs/{docId}',
+    'match /leaderboard/{entryId}',
   ];
   for (const p of requiredPaths) {
     assert.equal(rules.includes(p), true, `Missing match block: ${p}`);

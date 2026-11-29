@@ -1,12 +1,21 @@
 import type {
   Attempt,
   AttemptAnswer,
+  BloomLevel,
   QuestionStage,
   Quiz,
   QuizActivityEvent,
   QuizActivitySummary,
   QuizQuestion,
 } from '../types';
+
+export const BLOOM_LEVELS: BloomLevel[] = [
+  'Remember',
+  'Understand',
+  'Apply',
+  'Analyze',
+  'Evaluate',
+];
 
 export function normalizeAnswerText(val: string): string {
   return val.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -155,6 +164,121 @@ export function computeStageBreakdown(answers: AttemptAnswer[]): StageBreakdown[
       accuracy: matched.length > 0 ? Math.round((correct / matched.length) * 100) : 0,
     };
   });
+}
+
+export interface BloomBreakdown {
+  bloomLevel: BloomLevel;
+  attempted: number;
+  correct: number;
+  accuracy: number;
+}
+
+export function computeBloomBreakdown(answers: AttemptAnswer[]): BloomBreakdown[] {
+  return BLOOM_LEVELS.map((bloomLevel) => {
+    const matched = answers.filter((a) => a.bloomLevel === bloomLevel);
+    const correct = matched.filter((a) => a.correct).length;
+    return {
+      bloomLevel,
+      attempted: matched.length,
+      correct,
+      accuracy: matched.length > 0 ? Math.round((correct / matched.length) * 100) : 0,
+    };
+  });
+}
+
+export interface WhereToImproveAdvice {
+  weakBlooms: BloomBreakdown[];
+  weakStages: StageBreakdown[];
+  weakTopics: TopicBreakdown[];
+  suggestions: string[];
+}
+
+const BLOOM_GUIDANCE: Record<BloomLevel, string> = {
+  Remember: 'Review key definitions, drug/reagent names, and core facts before attempting.',
+  Understand: 'Focus on why mechanisms work and compare concepts in your own words.',
+  Apply: 'Practice scenario-based and calculation problems using the 20-minute reading notes.',
+  Analyze: 'Break multi-step physiological or chemical cause-and-effect chains apart.',
+  Evaluate: 'Compare exceptions, contraindications, and edge-case diagnostic judgments.',
+};
+
+export function generateWhereToImproveAdvice(answers: AttemptAnswer[]): WhereToImproveAdvice {
+  const bloomBreakdown = computeBloomBreakdown(answers);
+  const stageBreakdown = computeStageBreakdown(answers);
+  const weakTopics = computeWeakTopics(answers, 70);
+
+  const weakBlooms = bloomBreakdown
+    .filter((b) => b.attempted > 0 && b.accuracy < 70)
+    .sort((a, b) => a.accuracy - b.accuracy);
+
+  const weakStages = stageBreakdown
+    .filter((s) => s.attempted > 0 && s.accuracy < 70)
+    .sort((a, b) => a.accuracy - b.accuracy);
+
+  const suggestions: string[] = [];
+  for (const wb of weakBlooms.slice(0, 2)) {
+    suggestions.push(
+      `Bloom Level — ${wb.bloomLevel} (${wb.accuracy}%): ${BLOOM_GUIDANCE[wb.bloomLevel]}`
+    );
+  }
+  for (const ws of weakStages.slice(0, 2)) {
+    suggestions.push(
+      `${ws.stage} Stage (${ws.accuracy}%): Re-read topic examples targeting ${ws.stage.toLowerCase()} mastery.`
+    );
+  }
+  if (weakTopics.length > 0) {
+    suggestions.push(
+      `Revisit concept(s): ${weakTopics.slice(0, 3).map((wt) => `${wt.topic} (${wt.accuracy}%)`).join(', ')}.`
+    );
+  }
+  if (suggestions.length === 0 && answers.length > 0) {
+    suggestions.push('Strong command across tested Bloom taxonomy levels. Challenge yourself with Hard capability drills.');
+  }
+
+  return {
+    weakBlooms,
+    weakStages,
+    weakTopics,
+    suggestions,
+  };
+}
+
+export function getShuffledMatchRightOptions(
+  seedKey: string,
+  pairs: { left: string; right: string }[]
+): string[] {
+  const items = pairs.map((p) => p.right);
+  if (items.length <= 1) return items;
+
+  let hash = 2166136261;
+  for (let i = 0; i < seedKey.length; i++) {
+    hash ^= seedKey.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    hash = Math.imul(hash ^ (i + 1), 16777619) >>> 0;
+    const j = hash % (i + 1);
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+
+  // Avoid trivial identical alignment when possible
+  if (arr.every((val, idx) => val === items[idx]) && arr.length > 1) {
+    const first = arr.shift()!;
+    arr.push(first);
+  }
+  return arr;
+}
+
+export function formatDurationCompact(totalSeconds: number): string {
+  const safe = Math.max(0, Math.round(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  if (mins === 0) return `${secs}s`;
+  if (secs === 0) return `${mins}m`;
+  return `${mins}m ${secs}s`;
 }
 
 export function summarizeQuizActivities(

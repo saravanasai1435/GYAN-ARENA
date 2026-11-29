@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { X, KeyRound, Building2, GraduationCap, ArrowRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { BrandWordmark } from './BrandWordmark';
 
 interface AuthModalProps {
-  initialTab: 'student' | 'institute' | 'register';
+  initialTab: 'student' | 'staff';
   initialStudentId?: string;
   onClose: () => void;
 }
@@ -13,26 +14,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
     loginStudentWithPassword,
     loginStaffWithEmail,
     sendStaffPasswordReset,
-    registerInstitute,
     loginDemoUser,
-    addToast,
   } = useApp();
 
-  const [tab, setTab] = useState<'student' | 'institute' | 'register'>(initialTab);
-  const [staffRole, setStaffRole] = useState<'admin' | 'teacher'>('admin');
+  const [tab, setTab] = useState<'student' | 'staff'>(initialTab);
+  const [staffRole, setStaffRole] = useState<'admin' | 'teacher'>('teacher');
   const [studentId, setStudentId] = useState(initialStudentId || '');
   const [studentPassword, setStudentPassword] = useState('');
 
   const [staffEmail, setStaffEmail] = useState('');
   const [staffPassword, setStaffPassword] = useState('');
   const [forgotMode, setForgotMode] = useState(false);
-
-  const [instName, setInstName] = useState('');
-  const [instCode, setInstCode] = useState('');
-  const [adminName, setAdminName] = useState('');
-  const [regEmail, setRegEmail] = useState('');
-  const [regPassword, setRegPassword] = useState('');
-  const [brandColor, setBrandColor] = useState('#1E40AF');
 
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -75,27 +67,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
     onClose();
   };
 
-  const handleRegisterSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setBusy(true);
-    const res = await registerInstitute({
-      instituteName: instName,
-      instituteCode: instCode,
-      adminName,
-      email: regEmail,
-      password: regPassword,
-      primaryColor: brandColor,
-    });
-    setBusy(false);
-    if (!res.ok) {
-      setError(res.error || 'Registration failed.');
-      return;
-    }
-    addToast('success', 'Institute workspace created.');
-    onClose();
-  };
-
   const handleDemoLogin = (uid: string) => {
     const res = loginDemoUser(uid);
     if (res.ok) {
@@ -115,11 +86,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="auth-modal-title" className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
-              Access Gyan Arena
+            <h2 id="auth-modal-title" className="text-xl text-slate-900 dark:text-slate-100">
+              <span className="font-display font-bold mr-1.5">Access</span>
+              <BrandWordmark />
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Sign in with your institute-issued credentials or explore the pre-seeded demo institute.
+              Sign in with your KVSR college credentials or explore the pre-seeded B.Pharm portal.
             </p>
           </div>
           <button
@@ -132,8 +104,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
           </button>
         </div>
 
-        {/* Segmented Auth Mode Selector */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+        {/* Single-College 2-Mode Auth Selector */}
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
           <button
             type="button"
             onClick={() => { setTab('student'); setError(''); setInfo(''); }}
@@ -147,25 +119,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
           </button>
           <button
             type="button"
-            onClick={() => { setTab('institute'); setError(''); setInfo(''); }}
+            onClick={() => { setTab('staff'); setError(''); setInfo(''); }}
             className={`py-2 px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-              tab === 'institute'
+              tab === 'staff'
                 ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
                 : 'text-slate-600 dark:text-slate-400'
             }`}
           >
-            Institute / Staff
-          </button>
-          <button
-            type="button"
-            onClick={() => { setTab('register'); setError(''); setInfo(''); }}
-            className={`py-2 px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-              tab === 'register'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400'
-            }`}
-          >
-            Register Institute
+            Faculty / Staff Login
           </button>
         </div>
 
@@ -191,7 +152,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
                 type="text"
                 value={studentId}
                 onChange={(e) => setStudentId(e.target.value)}
-                placeholder="e.g. KVSR-2026-0001"
+                placeholder="e.g. 2612-001"
                 required
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-700"
               />
@@ -211,7 +172,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
               />
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              No public student signup. Contact your institute administrator if you need your Student ID or password reset.
+              No public student signup. Contact your KVSR faculty or college coordinator if you need your Student ID or password reset.
             </p>
             <button
               type="submit"
@@ -223,20 +184,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
           </form>
         )}
 
-        {tab === 'institute' && (
+        {tab === 'staff' && (
           <form onSubmit={handleStaffSubmit} className="space-y-4">
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setStaffRole('admin')}
-                className={`flex-1 py-2 rounded-lg border text-xs font-medium transition-colors ${
-                  staffRole === 'admin'
-                    ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200'
-                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                Admin
-              </button>
               <button
                 type="button"
                 onClick={() => setStaffRole('teacher')}
@@ -246,19 +196,30 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
                     : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
                 }`}
               >
-                Teacher
+                Faculty / Teacher
+              </button>
+              <button
+                type="button"
+                onClick={() => setStaffRole('admin')}
+                className={`flex-1 py-2 rounded-lg border text-xs font-medium transition-colors ${
+                  staffRole === 'admin'
+                    ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200'
+                    : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                College Admin / HOD
               </button>
             </div>
             <div>
               <label htmlFor="staff-email-input" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                Institute Email
+                Faculty Email
               </label>
               <input
                 id="staff-email-input"
                 type="email"
                 value={staffEmail}
                 onChange={(e) => setStaffEmail(e.target.value)}
-                placeholder="admin@kvsrpharma.edu"
+                placeholder="faculty@kvsrpharma.edu"
                 required
                 className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-700"
               />
@@ -294,7 +255,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
                 disabled={busy}
                 className="flex-1 py-2.5 px-4 rounded-lg bg-blue-800 text-white text-sm font-semibold hover:bg-blue-900 disabled:opacity-60 transition-colors"
               >
-                {forgotMode ? 'Send Password Reset Email' : `Sign In as ${staffRole === 'admin' ? 'Admin' : 'Teacher'}`}
+                {forgotMode
+                  ? 'Send Password Reset Email'
+                  : `Sign In as ${staffRole === 'admin' ? 'College Admin' : 'Faculty'}`}
               </button>
               {forgotMode && (
                 <button
@@ -306,93 +269,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
                 </button>
               )}
             </div>
-          </form>
-        )}
-
-        {tab === 'register' && (
-          <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2">
-                <label htmlFor="reg-inst-name" className="block text-xs font-medium mb-1">Institute Name</label>
-                <input
-                  id="reg-inst-name"
-                  type="text"
-                  value={instName}
-                  onChange={(e) => setInstName(e.target.value)}
-                  placeholder="Apex Science Academy"
-                  required
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="reg-inst-code" className="block text-xs font-medium mb-1">Code</label>
-                <input
-                  id="reg-inst-code"
-                  type="text"
-                  value={instCode}
-                  onChange={(e) => setInstCode(e.target.value.toUpperCase())}
-                  placeholder="ASA"
-                  maxLength={10}
-                  required
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono uppercase"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="reg-admin-name" className="block text-xs font-medium mb-1">Admin Full Name</label>
-                <input
-                  id="reg-admin-name"
-                  type="text"
-                  value={adminName}
-                  onChange={(e) => setAdminName(e.target.value)}
-                  placeholder="Dr. Sanjay Kulkarni"
-                  required
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="reg-color" className="block text-xs font-medium mb-1">Brand Color</label>
-                <input
-                  id="reg-color"
-                  type="color"
-                  value={brandColor}
-                  onChange={(e) => setBrandColor(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-1"
-                />
-              </div>
-            </div>
-            <div>
-              <label htmlFor="reg-email" className="block text-xs font-medium mb-1">Admin Email</label>
-              <input
-                id="reg-email"
-                type="email"
-                value={regEmail}
-                onChange={(e) => setRegEmail(e.target.value)}
-                placeholder="principal@academy.edu"
-                required
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="reg-password" className="block text-xs font-medium mb-1">Password (min 8 chars)</label>
-              <input
-                id="reg-password"
-                type="password"
-                value={regPassword}
-                onChange={(e) => setRegPassword(e.target.value)}
-                minLength={8}
-                required
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full py-2.5 px-4 rounded-lg bg-blue-800 text-white text-sm font-semibold hover:bg-blue-900 disabled:opacity-60 transition-colors"
-            >
-              {busy ? 'Creating institute...' : 'Create Institute Account'}
-            </button>
           </form>
         )}
 
@@ -409,7 +285,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
             >
               <span className="flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-blue-700" />
-                Institute Admin
+                College Admin (HOD)
               </span>
               <ArrowRight className="w-3 h-3 text-slate-400" />
             </button>

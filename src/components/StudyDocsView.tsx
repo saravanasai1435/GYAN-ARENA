@@ -1,18 +1,23 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import mammoth from 'mammoth';
 import { ref, uploadBytes } from 'firebase/storage';
 import {
+  AlertCircle,
   BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   ClipboardList,
+  Clock,
   Download,
   FileText,
   FileUp,
   Layers,
+  Pause,
+  Play,
   Plus,
   Sparkles,
+  Target,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -32,16 +37,25 @@ import type {
 } from '../types';
 import { downloadCsvFile, exportRowsToCsv } from '../utils/csvAndExport';
 import {
+  DEFAULT_TOPIC_QUIZ_MINUTES,
+  DEFAULT_TOPIC_READ_MINUTES,
+  TOPIC_COMPLETION_MIN_ACCURACY,
+  attemptMatchesTopic,
   buildTopicsSourceContent,
+  computeStudentCurriculumProgress,
+  extractPreviouslyAskedQuestions,
   getAccessibleStudyDocs,
   getAttemptsForStudyDoc,
+  groupDocTopicsByChapter,
   summarizeTopicScores,
 } from '../utils/docTopics';
 import {
   computeProgressiveStageCounts,
   computeStageBreakdown,
+  formatDurationCompact,
   summarizeQuizActivities,
 } from '../utils/quizScoring';
+import { safeFetchJson } from '../utils/safeJson';
 import type { WorkspaceTab } from './WorkspaceShell';
 
 const SAMPLE_TEACHER_DOC = `Cardiovascular Pharmacology & Autonomic Control Lecture Notes
@@ -73,6 +87,8 @@ interface StudyDocsViewProps {
       docTitle: string;
       topicIds: string[];
       topicTitles: string[];
+      readingTimeSec?: number;
+      attemptNumber?: number;
     }
   ) => void;
   onNavigate?: (tab: WorkspaceTab) => void;
@@ -159,7 +175,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
   const [assignDueAt, setAssignDueAt] = useState(
     new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16)
   );
-  const [assignTimeMin, setAssignTimeMin] = useState(20);
+  const [assignTimeMin, setAssignTimeMin] = useState(DEFAULT_TOPIC_QUIZ_MINUTES);
   const [assignResultsMode, setAssignResultsMode] = useState<'immediate' | 'after_due'>('immediate');
   const [creatingAssign, setCreatingAssign] = useState(false);
 
@@ -171,19 +187,61 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
   const [expandedAttemptId, setExpandedAttemptId] = useState<string | null>(null);
 
   // --- Student Unlimited Topic Quiz Builder State ---
-  const [stuNumQuestions, setStuNumQuestions] = useState(5);
+  const [stuNumQuestions, setStuNumQuestions] = useState(6);
   const [stuDifficulty, setStuDifficulty] = useState<QuizDifficultyParam>('Mixed');
-  const [stuTypes, setStuTypes] = useState<QuestionType[]>(['MCQ', 'True/False']);
+  const [stuTypes, setStuTypes] = useState<QuestionType[]>([
+    'Match the following',
+    'Fill in the blank',
+    'True/False',
+  ]);
   const [stuBloom, setStuBloom] = useState<BloomLevel>('Understand');
   const [stuTimerMode, setStuTimerMode] = useState<'total' | 'per_question' | 'none'>('total');
-  const [stuTimerSec, setStuTimerSec] = useState(300);
+  const [stuTimerSec, setStuTimerSec] = useState(DEFAULT_TOPIC_QUIZ_MINUTES * 60);
   const [stuNegative, setStuNegative] = useState(false);
   const [stuNegValue, setStuNegValue] = useState(0.25);
   const [stuLanguage, setStuLanguage] = useState('English');
-  const [stuPlayMode, setStuPlayMode] = useState<'practice' | 'exam'>('practice');
+  const [stuPlayMode, setStuPlayMode] = useState<'practice' | 'exam'>('exam');
   const [stuGenerating, setStuGenerating] = useState(false);
   const [stuError, setStuError] = useState('');
   const [showCustomQuizOpts, setShowCustomQuizOpts] = useState(true);
+
+  // --- Student 20-Min Guided Topic Reader State ---
+  const [readerOpen, setReaderOpen] = useState(false);
+  const [readerTopicIds, setReaderTopicIds] = useState<string[]>([]);
+  const [activeReaderTopicId, setActiveReaderTopicId] = useState('');
+  const [readerViewMode, setReaderViewMode] = useState<'topic' | 'full_doc'>('topic');
+  const [readerRemainingSec, setReaderRemainingSec] = useState(0);
+  const [readerElapsedSec, setReaderElapsedSec] = useState(0);
+  const [readerRunning, setReaderRunning] = useState(false);
+
+  useEffect(() => {
+    if (!readerOpen || !readerRunning) return;
+    const id = window.setInterval(() => {
+      setReaderElapsedSec((prev) => prev + 1);
+      setReaderRemainingSec((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [readerOpen, readerRunning]);
+
+  const openTopicReader = (topicIdsToRead: string[]) => {
+    if (!selectedDoc) return;
+    const targets =
+      topicIdsToRead.length > 0
+        ? selectedDoc.topics.filter((t) => topicIdsToRead.includes(t.id))
+        : selectedDoc.topics;
+    if (targets.length === 0) return;
+    const totalReadMinutes = targets.reduce(
+      (sum, t) => sum + (t.readMinutes ?? DEFAULT_TOPIC_READ_MINUTES),
+      0
+    );
+    setReaderTopicIds(targets.map((t) => t.id));
+    setActiveReaderTopicId(targets[0].id);
+    setReaderViewMode('topic');
+    setReaderRemainingSec(totalReadMinutes * 60);
+    setReaderElapsedSec(0);
+    setReaderRunning(true);
+    setReaderOpen(true);
+  };
 
   const allSubjects = useMemo(
     () => Array.from(new Set(batches.flatMap((b) => b.subjects))),
@@ -286,7 +344,14 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
     setParseError('');
     setParsingTopics(true);
     try {
-      const resp = await fetch('/api/ai/parse-doc-topics', {
+      const res = await safeFetchJson<{
+        title?: string;
+        subject?: string;
+        chapter?: string;
+        extractedSourceText?: string;
+        topics?: DocTopic[];
+        error?: string;
+      }>('/api/ai/parse-doc-topics', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -297,17 +362,23 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
           fileData: uploadFileData,
         }),
       });
-      const json = await resp.json();
-      if (!resp.ok) {
-        setParseError(json.error || 'AI topic extraction failed.');
+      if (!res.ok || !res.data) {
+        setParseError(res.error || 'AI topic extraction failed.');
         setParsingTopics(false);
         return;
       }
+      const json = res.data;
       if (json.title && !uploadTitle.trim()) setUploadTitle(json.title);
       if (json.subject) setUploadSubject(json.subject);
       if (json.chapter) setUploadChapter(json.chapter);
+      if (
+        json.extractedSourceText &&
+        json.extractedSourceText.trim().length > uploadSourceText.trim().length
+      ) {
+        setUploadSourceText(json.extractedSourceText);
+      }
       setDraftTopics(Array.isArray(json.topics) ? json.topics : []);
-      addToast('success', `AI organized document into ${json.topics?.length || 0} study topics.`);
+      addToast('success', `AI organized document into ${json.topics?.length || 0} detailed study topics.`);
     } catch (err) {
       setParseError(err instanceof Error ? err.message : 'Network error parsing document.');
     } finally {
@@ -344,6 +415,13 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
       order: i + 1,
     }));
 
+    const fullDocText =
+      (uploadSourceText || existing?.fullSourceText || '').trim().slice(0, 120000) ||
+      normalizedTopics
+        .map((t) => `${t.chapterTitle ? `${t.chapterTitle} — ` : ''}${t.title}\n${t.sourceExcerpt}`)
+        .join('\n\n')
+        .slice(0, 120000);
+
     const studyDoc: StudyDoc = {
       id: docId,
       instituteId: institute.id,
@@ -358,6 +436,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
       batchIds: uploadBatchIds,
       teacherIds: teacherIdsFromBatches,
       published: uploadPublished,
+      fullSourceText: fullDocText || undefined,
       topics: normalizedTopics,
       createdAt: existing?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -387,6 +466,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
     setUploadPublished(doc.published);
     setUploadFileName(doc.fileName);
     setUploadFileType(doc.fileType);
+    setUploadSourceText(doc.fullSourceText || '');
     setDraftTopics(doc.topics.map((t) => ({ ...t })));
     setParseError('');
     setShowUploadPanel(true);
@@ -426,19 +506,22 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
     };
 
     try {
-      const resp = await fetch('/api/ai/generate-quiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: currentUser.uid,
-          isAssignedTopicQuiz: true,
-          params,
-          sourceText: combinedSourceText,
-        }),
-      });
-      const json = await resp.json();
-      if (!resp.ok) {
-        addToast('error', json.error || 'Could not generate topic assignment quiz.');
+      const res = await safeFetchJson<{ questions?: Quiz['questions']; error?: string }>(
+        '/api/ai/generate-quiz',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.uid,
+            isAssignedTopicQuiz: true,
+            params,
+            sourceText: combinedSourceText,
+          }),
+        }
+      );
+      const generatedQuestions = res.data?.questions;
+      if (!res.ok || !generatedQuestions) {
+        addToast('error', res.error || 'Could not generate topic assignment quiz.');
         setCreatingAssign(false);
         return;
       }
@@ -455,7 +538,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
         docId: selectedDoc.id,
         topicIds: selectedTopics.map((t) => t.id),
         params,
-        questions: json.questions,
+        questions: generatedQuestions,
         createdAt: new Date().toISOString(),
       };
       await saveQuiz(newQuiz);
@@ -497,11 +580,12 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
     }
   };
 
-  // --- Student Quiz Generation Handler (Unlimited on assigned teacher doc topics) ---
+  // --- Student Quiz Generation Handler (Unlimited, non-repeating on teacher doc topics) ---
   const handleStudentLaunchQuiz = async (
     overrideTopicIds?: string[],
     overrideMode?: QuizMode,
-    overrideNumQuestions?: number
+    overrideNumQuestions?: number,
+    readingTimeSecOverride?: number
   ) => {
     if (!currentUser || !selectedDoc) return;
     const topicIds =
@@ -523,8 +607,25 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
       selectedDoc,
       topicIds
     );
+    const topicTitles = selectedTopics.map((t) => t.title);
+    const myAllAttempts = attempts.filter((a) => a.userId === currentUser.uid);
+    const excludeQuestions = extractPreviouslyAskedQuestions(
+      myAllAttempts,
+      selectedDoc.id,
+      selectedTopics.map((t) => t.id),
+      topicTitles
+    );
+    const priorAttemptsCount = myAllAttempts.filter((att) =>
+      selectedTopics.some((t) => attemptMatchesTopic(att, selectedDoc, t))
+    ).length;
+    const attemptNumber = priorAttemptsCount + 1;
+
     const qCount = Math.max(5, Math.min(30, overrideNumQuestions ?? stuNumQuestions));
     const modeToUse = overrideMode ?? stuPlayMode;
+    const evalQuizSeconds = selectedTopics.reduce(
+      (sum, t) => sum + (t.quizMinutes ?? DEFAULT_TOPIC_QUIZ_MINUTES) * 60,
+      0
+    );
 
     const params: QuizParams = {
       numQuestions: qCount,
@@ -535,31 +636,35 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
       topic: combinedTopicLabel,
       bloomLevel: stuBloom,
       timerMode: modeToUse === 'practice' ? 'none' : stuTimerMode,
-      timerSeconds: stuTimerSec,
+      timerSeconds: stuTimerSec || evalQuizSeconds || DEFAULT_TOPIC_QUIZ_MINUTES * 60,
       negativeMarking: stuNegative,
       negativeValue: stuNegValue,
       language: stuLanguage,
     };
 
     try {
-      const resp = await fetch('/api/ai/generate-quiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: currentUser.uid,
-          isAssignedTopicQuiz: true,
-          params,
-          sourceText: combinedSourceText,
-        }),
-      });
-      const json = await resp.json();
-      if (!resp.ok) {
-        setStuError(json.error || 'Could not generate quiz from selected topics.');
+      const res = await safeFetchJson<{ questions?: Quiz['questions']; error?: string }>(
+        '/api/ai/generate-quiz',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUser.uid,
+            isAssignedTopicQuiz: true,
+            params,
+            sourceText: combinedSourceText,
+            excludeQuestions,
+            attemptNumber,
+          }),
+        }
+      );
+      const generatedQuestions = res.data?.questions;
+      if (!res.ok || !generatedQuestions) {
+        setStuError(res.error || 'Could not generate quiz from selected topics.');
         setStuGenerating(false);
         return;
       }
 
-      const topicTitles = selectedTopics.map((t) => t.title);
       const newQuiz: Quiz = {
         id: `quiz_doctopic_${Date.now()}`,
         instituteId: institute.id,
@@ -570,17 +675,26 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
         docId: selectedDoc.id,
         topicIds: selectedTopics.map((t) => t.id),
         params,
-        questions: json.questions,
+        questions: generatedQuestions,
         createdAt: new Date().toISOString(),
       };
       await saveQuiz(newQuiz);
-      addToast('success', `Created ${newQuiz.questions.length}-question quiz on teacher topics.`);
+      addToast(
+        'success',
+        `Created ${newQuiz.questions.length}-question evaluation (Attempt #${attemptNumber}).`
+      );
+      const trackedReadSec =
+        readingTimeSecOverride ?? (readerOpen && readerElapsedSec > 0 ? readerElapsedSec : undefined);
       setStuGenerating(false);
+      setReaderOpen(false);
+      setReaderRunning(false);
       onLaunchTopicQuiz(newQuiz, modeToUse, {
         docId: selectedDoc.id,
         docTitle: selectedDoc.title,
         topicIds: selectedTopics.map((t) => t.id),
         topicTitles,
+        readingTimeSec: trackedReadSec,
+        attemptNumber,
       });
     } catch (err) {
       setStuError(err instanceof Error ? err.message : 'Network error generating quiz.');
@@ -880,11 +994,14 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                         ...prev,
                         {
                           id: `draft_t_${Date.now()}_${prev.length + 1}`,
+                          chapterTitle: uploadChapter.trim() || 'Chapter 1: Core Concepts',
                           title: `Topic ${prev.length + 1}`,
                           summary: 'Concise overview of this topic.',
                           keyPoints: ['Key fact or mechanism to review'],
                           sourceExcerpt: uploadSourceText.slice(0, 600) || 'Reference study passage.',
                           difficulty: 'Medium',
+                          readMinutes: DEFAULT_TOPIC_READ_MINUTES,
+                          quizMinutes: DEFAULT_TOPIC_QUIZ_MINUTES,
                           order: prev.length + 1,
                         },
                       ])
@@ -901,7 +1018,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
               <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-slate-800">
                 <div className="flex items-center justify-between">
                   <h3 className="font-display text-sm font-bold">
-                    AI-Arranged Topics Preview & Editor ({draftTopics.length} Topics)
+                    AI-Arranged Chapters & Topics Preview ({draftTopics.length} Topics · 20m read + 10m eval each)
                   </h3>
                   <button
                     type="submit"
@@ -951,6 +1068,59 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                         </div>
                       </div>
 
+                      <div className="grid grid-cols-12 gap-2">
+                        <input
+                          aria-label={`Topic ${idx + 1} chapter`}
+                          type="text"
+                          value={topic.chapterTitle || uploadChapter || 'Chapter 1'}
+                          onChange={(e) =>
+                            setDraftTopics((prev) =>
+                              prev.map((t, i) =>
+                                i === idx ? { ...t, chapterTitle: e.target.value } : t
+                              )
+                            )
+                          }
+                          placeholder="Chapter title"
+                          className="col-span-6 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-[11px]"
+                        />
+                        <label className="col-span-3 flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400">
+                          <span>Read:</span>
+                          <input
+                            aria-label={`Topic ${idx + 1} read minutes`}
+                            type="number"
+                            min={5}
+                            max={60}
+                            value={topic.readMinutes ?? DEFAULT_TOPIC_READ_MINUTES}
+                            onChange={(e) =>
+                              setDraftTopics((prev) =>
+                                prev.map((t, i) =>
+                                  i === idx ? { ...t, readMinutes: Number(e.target.value) || 20 } : t
+                                )
+                              )
+                            }
+                            className="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-1 font-mono text-[11px]"
+                          />
+                        </label>
+                        <label className="col-span-3 flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400">
+                          <span>Quiz:</span>
+                          <input
+                            aria-label={`Topic ${idx + 1} quiz minutes`}
+                            type="number"
+                            min={5}
+                            max={30}
+                            value={topic.quizMinutes ?? DEFAULT_TOPIC_QUIZ_MINUTES}
+                            onChange={(e) =>
+                              setDraftTopics((prev) =>
+                                prev.map((t, i) =>
+                                  i === idx ? { ...t, quizMinutes: Number(e.target.value) || 10 } : t
+                                )
+                              )
+                            }
+                            className="w-full rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 py-1 font-mono text-[11px]"
+                          />
+                        </label>
+                      </div>
+
                       <input
                         aria-label={`Topic ${idx + 1} title`}
                         type="text"
@@ -976,8 +1146,8 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                       />
 
                       <textarea
-                        aria-label={`Topic ${idx + 1} reference notes`}
-                        rows={2}
+                        aria-label={`Topic ${idx + 1} complete reference notes`}
+                        rows={6}
                         value={topic.sourceExcerpt}
                         onChange={(e) =>
                           setDraftTopics((prev) =>
@@ -986,8 +1156,8 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                             )
                           )
                         }
-                        placeholder="Grounded source excerpt for AI quiz generation..."
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 text-[11px] text-slate-600 dark:text-slate-300"
+                        placeholder="Complete detailed topic content extracted from the uploaded PDF for 20-min student reading & evaluation..."
+                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-200"
                       />
                     </div>
                   ))}
@@ -1323,77 +1493,102 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                     </form>
                   )}
 
-                  {/* Topic Cards List */}
-                  <div className="space-y-3">
-                    {summarizeTopicScores(selectedDoc, attempts).map((stat) => {
-                      const topic = selectedDoc.topics.find((t) => t.id === stat.topicId);
-                      if (!topic) return null;
-                      const checked = effectiveSelectedTopicIds.includes(topic.id);
-                      return (
-                        <div
-                          key={topic.id}
-                          className={`rounded-xl border p-4 space-y-2.5 transition-colors ${
-                            checked
-                              ? 'border-blue-800 bg-blue-50/40 dark:bg-blue-950/20'
-                              : 'border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/40'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <label className="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleTopicSelection(topic.id)}
-                                className="mt-1 rounded border-slate-300"
-                              />
-                              <div className="space-y-1 min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-mono text-[11px] font-bold text-blue-800 dark:text-blue-400">
-                                    #{topic.order}
-                                  </span>
-                                  <span className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
-                                    {topic.title}
-                                  </span>
-                                  <span className="text-[11px] px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                                    {topic.difficulty}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                                  {topic.summary}
-                                </p>
-                              </div>
-                            </label>
-
-                            <div className="flex items-center gap-2 shrink-0 text-xs">
-                              <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                                {stat.attemptCount} attempts ·{' '}
-                                {stat.attemptCount > 0 ? `${stat.avgAccuracy}% avg` : '—'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setScoreDocId(selectedDoc.id);
-                                  setScoreTopicId(topic.id);
-                                  setStaffSubTab('scores');
-                                }}
-                                className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 text-[11px] font-medium hover:bg-white dark:hover:bg-slate-900"
-                              >
-                                Scores
-                              </button>
-                            </div>
-                          </div>
-
-                          <ul className="pl-7 space-y-1 text-xs text-slate-600 dark:text-slate-400">
-                            {topic.keyPoints.map((kp, i) => (
-                              <li key={i} className="flex items-start gap-2">
-                                <BookOpen className="w-3.5 h-3.5 text-blue-700 shrink-0 mt-0.5" />
-                                <span>{kp}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
+                  {/* Chapters & Topic Cards List */}
+                  <div className="space-y-5">
+                    {(() => {
+                      const statsById = new Map(
+                        summarizeTopicScores(selectedDoc, attempts).map((s) => [s.topicId, s])
                       );
-                    })}
+                      return groupDocTopicsByChapter(selectedDoc).map((chapterGroup) => (
+                        <div key={chapterGroup.chapterTitle} className="space-y-2.5">
+                          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                            <p className="font-display text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                              {chapterGroup.chapterTitle}
+                            </p>
+                            <span className="text-[11px] font-mono text-slate-500">
+                              {chapterGroup.topics.length} topics ·{' '}
+                              {chapterGroup.topics.reduce(
+                                (s, t) => s + (t.readMinutes ?? DEFAULT_TOPIC_READ_MINUTES),
+                                0
+                              )}
+                              m read
+                            </span>
+                          </div>
+                          {chapterGroup.topics.map((topic) => {
+                            const stat = statsById.get(topic.id);
+                            const checked = effectiveSelectedTopicIds.includes(topic.id);
+                            return (
+                              <div
+                                key={topic.id}
+                                className={`rounded-xl border p-4 space-y-2.5 transition-colors ${
+                                  checked
+                                    ? 'border-blue-800 bg-blue-50/40 dark:bg-blue-950/20'
+                                    : 'border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/40'
+                                }`}
+                              >
+                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                  <label className="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleTopicSelection(topic.id)}
+                                      className="mt-1 rounded border-slate-300"
+                                    />
+                                    <div className="space-y-1 min-w-0">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="font-mono text-[11px] font-bold text-blue-800 dark:text-blue-400">
+                                          #{topic.order}
+                                        </span>
+                                        <span className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                                          {topic.title}
+                                        </span>
+                                        <span className="text-[11px] px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                          {topic.difficulty}
+                                        </span>
+                                        <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-blue-100/70 dark:bg-blue-950/50 text-blue-900 dark:text-blue-300">
+                                          {topic.readMinutes ?? DEFAULT_TOPIC_READ_MINUTES}m read ·{' '}
+                                          {topic.quizMinutes ?? DEFAULT_TOPIC_QUIZ_MINUTES}m eval
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                        {topic.summary}
+                                      </p>
+                                    </div>
+                                  </label>
+
+                                  <div className="flex items-center gap-2 shrink-0 text-xs">
+                                    <span className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                                      {stat?.attemptCount || 0} attempts ·{' '}
+                                      {stat && stat.attemptCount > 0 ? `${stat.avgAccuracy}% avg` : '—'}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setScoreDocId(selectedDoc.id);
+                                        setScoreTopicId(topic.id);
+                                        setStaffSubTab('scores');
+                                      }}
+                                      className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 text-[11px] font-medium hover:bg-white dark:hover:bg-slate-900"
+                                    >
+                                      Scores
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <ul className="pl-7 space-y-1 text-xs text-slate-600 dark:text-slate-400">
+                                  {topic.keyPoints.map((kp, i) => (
+                                    <li key={i} className="flex items-start gap-2">
+                                      <BookOpen className="w-3.5 h-3.5 text-blue-700 shrink-0 mt-0.5" />
+                                      <span>{kp}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ));
+                    })()}
                   </div>
                 </div>
               ) : null}
@@ -1791,7 +1986,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
   }
 
   // ============================================================================
-  // STUDENT VIEW (TEACHER DOCS & UNLIMITED TOPIC QUIZZES)
+  // STUDENT VIEW (CHAPTERS, 20M READING STUDIO & BLOOM EVALUATION QUIZZES)
   // ============================================================================
   const myDocAttempts = selectedDoc
     ? getAttemptsForStudyDoc(
@@ -1801,15 +1996,41 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
       )
     : [];
 
+  const curriculumSummary = useMemo(
+    () =>
+      computeStudentCurriculumProgress(
+        accessibleDocs,
+        attempts,
+        currentUser?.uid || ''
+      ),
+    [accessibleDocs, attempts, currentUser?.uid]
+  );
+
+  const topicProgressById = useMemo(
+    () => new Map(curriculumSummary.perTopic.map((p) => [p.topic.id, p])),
+    [curriculumSummary]
+  );
+
+  const activeReaderTopic =
+    selectedDoc?.topics.find((t) => t.id === activeReaderTopicId) ||
+    selectedDoc?.topics.find((t) => readerTopicIds.includes(t.id)) ||
+    null;
+
+  const formatReaderClock = (secs: number) => {
+    const mins = Math.floor(secs / 60);
+    const rem = secs % 60;
+    return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight">
-            Teacher Docs & Practice Topics
+            Chapters, Topics & Bloom Evaluations
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Select topics from PDFs and notes uploaded by your teachers and create as many quizzes as you want.
+            Read selected topics (20 min/topic), then complete a 10-min non-repeating Bloom evaluation. Completed topics ({TOPIC_COMPLETION_MIN_ACCURACY}%+) turn green.
           </p>
         </div>
         {onNavigate && (
@@ -1824,19 +2045,136 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
         )}
       </div>
 
+      {/* Curriculum Standing & Where to Improve Summary */}
+      {curriculumSummary.totalTopics > 0 && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Topics Completed</p>
+              <p className="font-mono text-xl font-bold mt-1 tabular-nums text-emerald-700 dark:text-emerald-400">
+                {curriculumSummary.completedTopics} / {curriculumSummary.totalTopics}
+              </p>
+              <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  style={{ width: `${curriculumSummary.completionPercent}%` }}
+                  className="h-full bg-emerald-600 transition-all"
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                {curriculumSummary.completionPercent}% standing · {curriculumSummary.uncompletedTopics} uncompleted
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Evaluation Accuracy</p>
+              <p className="font-mono text-xl font-bold mt-1 tabular-nums">
+                {curriculumSummary.totalAttempts > 0 ? `${curriculumSummary.avgAccuracy}%` : '—'}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Passing target: {TOPIC_COMPLETION_MIN_ACCURACY}%+ per topic
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Time Taken</p>
+              <p className="font-mono text-xl font-bold mt-1 tabular-nums">
+                {formatDurationCompact(curriculumSummary.totalTimeTakenSec)}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Eval quiz · {formatDurationCompact(curriculumSummary.totalReadingTimeSec)} read logged
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Total Attempts</p>
+              <p className="font-mono text-xl font-bold mt-1 tabular-nums">
+                {curriculumSummary.totalAttempts}
+              </p>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Fresh questions on every attempt
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Target className="w-4 h-4 text-blue-700" />
+                <h2 className="font-display text-sm font-bold">
+                  Bloom&apos;s Taxonomy Standing &amp; Where to Improve
+                </h2>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-semibold">
+                  <CheckCircle2 className="w-3 h-3" /> Green = Completed
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 font-semibold">
+                  <AlertCircle className="w-3 h-3" /> Amber = Needs Retry
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/50 text-indigo-900 dark:text-indigo-300 font-semibold">
+                  <Clock className="w-3 h-3" /> Indigo = Pending
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {curriculumSummary.overallBloomBreakdown.map((b) => (
+                <div
+                  key={b.bloomLevel}
+                  className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-2.5"
+                >
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-slate-700 dark:text-slate-300">
+                      {b.bloomLevel}
+                    </span>
+                    <span className="font-mono font-bold tabular-nums">
+                      {b.attempted > 0 ? `${b.accuracy}%` : '—'}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      style={{ width: `${b.attempted > 0 ? Math.max(8, b.accuracy) : 0}%` }}
+                      className={`h-full ${
+                        b.accuracy >= 70
+                          ? 'bg-emerald-600'
+                          : b.attempted > 0
+                            ? 'bg-amber-500'
+                            : 'bg-slate-300'
+                      }`}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
+              {curriculumSummary.whereToImproveSuggestions.map((tip, idx) => (
+                <li key={idx} className="flex items-start gap-2">
+                  <span className="text-blue-700 font-bold">•</span>
+                  <span>{tip}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
       {accessibleDocs.length === 0 ? (
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-500">
           Your teachers have not published study documents for your batch yet.
         </div>
       ) : (
-        <div className="grid lg:grid-cols-12 gap-6">
+        <div className="grid lg:grid-cols-12 gap-6 min-w-0">
           {/* Left: Teacher-Uploaded Documents */}
-          <div className="lg:col-span-4 space-y-2.5">
+          <div className="lg:col-span-4 min-w-0 space-y-2.5">
             {accessibleDocs.map((doc) => {
               const myCount = getAttemptsForStudyDoc(
                 attempts.filter((a) => a.userId === currentUser?.uid),
                 doc,
                 'all'
+              ).length;
+              const docCompletedCount = doc.topics.filter(
+                (t) => topicProgressById.get(t.id)?.completed
               ).length;
               const active = selectedDoc?.id === doc.id;
               return (
@@ -1847,6 +2185,8 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                     setSelectedDocId(doc.id);
                     setSelectedTopicIds([]);
                     setStuError('');
+                    setReaderOpen(false);
+                    setReaderRunning(false);
                   }}
                   className={`w-full text-left rounded-xl border p-4 transition-colors space-y-1.5 ${
                     active
@@ -1866,9 +2206,11 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-                    <span>By {doc.uploadedByName}</span>
+                    <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                      {docCompletedCount}/{doc.topics.length} completed
+                    </span>
                     <span className="font-mono font-semibold tabular-nums">
-                      {doc.topics.length} topics · {myCount} taken
+                      {myCount} attempts
                     </span>
                   </div>
                 </button>
@@ -1876,9 +2218,202 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
             })}
           </div>
 
-          {/* Right: Topic Selector & Unlimited Quiz Builder */}
+          {/* Right: Topic Reader, Chapters & Topic Cards, Custom Quiz Builder */}
           {selectedDoc && (
-            <div className="lg:col-span-8 space-y-6">
+            <div className="lg:col-span-8 min-w-0 space-y-6">
+              {/* Interactive 20-Min Topic Reader */}
+              {readerOpen && activeReaderTopic && (
+                <div className="rounded-xl border-2 border-blue-700 dark:border-blue-600 bg-white dark:bg-slate-900 p-4 sm:p-6 space-y-4 shadow-sm min-w-0 overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+                    <div>
+                      <p className="text-[11px] font-mono uppercase tracking-wider text-blue-700 dark:text-blue-400 font-semibold">
+                        Guided Topic Reader · 20-Min Study Session
+                      </p>
+                      <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-100 mt-0.5">
+                        {activeReaderTopic.title}
+                      </h2>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40 px-3 py-1.5 text-xs font-mono font-bold text-blue-900 dark:text-blue-200 tabular-nums">
+                        {formatReaderClock(readerRemainingSec)} left · {formatDurationCompact(readerElapsedSec)} read
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReaderRunning((r) => !r)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
+                      >
+                        {readerRunning ? (
+                          <>
+                            <Pause className="w-3.5 h-3.5" /> Pause
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3.5 h-3.5" /> Resume
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReaderOpen(false);
+                          setReaderRunning(false);
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg text-xs text-slate-500 hover:underline"
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {readerTopicIds.length > 1 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {readerTopicIds.map((tid) => {
+                          const t = selectedDoc.topics.find((x) => x.id === tid);
+                          if (!t) return null;
+                          const activeTab = t.id === activeReaderTopic.id && readerViewMode === 'topic';
+                          return (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => {
+                                setReaderViewMode('topic');
+                                setActiveReaderTopicId(t.id);
+                              }}
+                              className={`px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                                activeTab
+                                  ? 'border-blue-800 bg-blue-800 text-white'
+                                  : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
+                              }`}
+                            >
+                              #{t.order} {t.title}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        Source: {selectedDoc.fileName}
+                      </span>
+                    )}
+
+                    {selectedDoc.fullSourceText && (
+                      <div className="inline-flex flex-wrap max-w-full rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-slate-950">
+                        <button
+                          type="button"
+                          onClick={() => setReaderViewMode('topic')}
+                          className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                            readerViewMode === 'topic'
+                              ? 'bg-blue-800 text-white shadow-xs'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                          }`}
+                        >
+                          Complete Topic Notes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setReaderViewMode('full_doc')}
+                          className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                            readerViewMode === 'full_doc'
+                              ? 'bg-blue-800 text-white shadow-xs'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                          }`}
+                        >
+                          Full Uploaded PDF Document
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {readerViewMode === 'full_doc' && selectedDoc.fullSourceText ? (
+                    <div className="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-3 min-w-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
+                        <p className="text-xs font-bold uppercase tracking-wider text-blue-800 dark:text-blue-400 break-all">
+                          Full Teacher-Uploaded PDF Content · {selectedDoc.fileName}
+                        </p>
+                        <span className="text-[11px] font-mono text-slate-500">
+                          {selectedDoc.fullSourceText.length.toLocaleString()} chars
+                        </span>
+                      </div>
+                      <div className="max-h-[540px] overflow-y-auto rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 text-sm sm:text-[15px] text-slate-800 dark:text-slate-100 leading-7 whitespace-pre-line break-words [overflow-wrap:anywhere] font-normal">
+                        {selectedDoc.fullSourceText}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-medium">
+                          {activeReaderTopic.chapterTitle || selectedDoc.chapter}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-blue-100 dark:bg-blue-950/50 text-blue-900 dark:text-blue-200 font-mono">
+                          {activeReaderTopic.readMinutes ?? DEFAULT_TOPIC_READ_MINUTES}m read target ·{' '}
+                          {activeReaderTopic.quizMinutes ?? DEFAULT_TOPIC_QUIZ_MINUTES}m eval
+                        </span>
+                      </div>
+
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+                          Topic Overview
+                        </p>
+                        <p className="text-sm text-slate-800 dark:text-slate-200 font-medium leading-relaxed break-words">
+                          {activeReaderTopic.summary}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-wider text-blue-800 dark:text-blue-400 mb-2">
+                          Complete Detailed Topic Material (From Uploaded PDF)
+                        </p>
+                        <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 text-sm sm:text-[15px] text-slate-800 dark:text-slate-100 leading-7 whitespace-pre-line break-words [overflow-wrap:anywhere]">
+                          {activeReaderTopic.sourceExcerpt}
+                        </div>
+                      </div>
+
+                      {activeReaderTopic.keyPoints.length > 0 && (
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                            Core Study Points &amp; Takeaways
+                          </p>
+                          <ul className="space-y-1.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+                            {activeReaderTopic.keyPoints.map((kp, i) => (
+                              <li key={i} className="flex items-start gap-2">
+                                <BookOpen className="w-3.5 h-3.5 text-blue-700 shrink-0 mt-1" />
+                                <span>{kp}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <p className="text-xs text-slate-500">
+                      Ready to test your understanding? Every evaluation generates fresh questions across Bloom&apos;s taxonomy levels.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={stuGenerating}
+                      onClick={() =>
+                        handleStudentLaunchQuiz(
+                          readerTopicIds,
+                          'exam',
+                          Math.max(6, stuNumQuestions),
+                          readerElapsedSec
+                        )
+                      }
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-60"
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      {stuGenerating
+                        ? 'Generating Fresh Evaluation...'
+                        : 'Start 10-Min Evaluation Quiz'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -1887,10 +2422,26 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                     </p>
                     <h2 className="font-display text-xl font-bold mt-0.5">{selectedDoc.title}</h2>
                     <p className="text-xs text-slate-500 mt-1">
-                      Uploaded by {selectedDoc.uploadedByName} · Unlimited quiz creation enabled for all topics below
+                      Uploaded by {selectedDoc.uploadedByName} · Select any topic(s) to read (20m) and evaluate (10m)
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openTopicReader(
+                          effectiveSelectedTopicIds.length > 0
+                            ? effectiveSelectedTopicIds
+                            : selectedDoc.topics.map((t) => t.id)
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-800 text-white font-semibold hover:bg-blue-900"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      {effectiveSelectedTopicIds.length > 0
+                        ? `Read Selected (${effectiveSelectedTopicIds.length})`
+                        : 'Read Selected / All Topics (20m)'}
+                    </button>
                     <button
                       type="button"
                       onClick={() => setSelectedTopicIds(selectedDoc.topics.map((t) => t.id))}
@@ -1902,7 +2453,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setSelectedTopicIds([])}
-                        className="px-3 py-1.5 rounded-lg text-slate-500 hover:underline"
+                        className="px-2.5 py-1.5 rounded-lg text-slate-500 hover:underline"
                       >
                         Clear
                       </button>
@@ -1919,79 +2470,147 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                   </div>
                 )}
 
-                {/* Topic Cards */}
-                <div className="space-y-3">
-                  {selectedDoc.topics.map((topic) => {
-                    const checked = effectiveSelectedTopicIds.includes(topic.id);
-                    const myTopicAttempts = getAttemptsForStudyDoc(
-                      attempts.filter((a) => a.userId === currentUser?.uid),
-                      selectedDoc,
-                      topic.id
-                    );
-                    const bestAcc = myTopicAttempts.length
-                      ? Math.max(...myTopicAttempts.map((a) => a.accuracy))
-                      : null;
-
+                {/* Chapter-Grouped Topic Cards (Green Completed vs Contrasting Uncompleted) */}
+                <div className="space-y-5">
+                  {groupDocTopicsByChapter(selectedDoc).map((chapterGroup) => {
+                    const chCompleted = chapterGroup.topics.filter(
+                      (t) => topicProgressById.get(t.id)?.completed
+                    ).length;
                     return (
-                      <div
-                        key={topic.id}
-                        className={`rounded-xl border p-4 space-y-2.5 transition-colors ${
-                          checked
-                            ? 'border-blue-800 bg-blue-50/40 dark:bg-blue-950/20'
-                            : 'border-slate-200 dark:border-slate-800'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <label className="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleTopicSelection(topic.id)}
-                              className="mt-1 rounded border-slate-300"
-                            />
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-mono text-[11px] font-bold text-blue-800 dark:text-blue-400">
-                                  #{topic.order}
-                                </span>
-                                <span className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
-                                  {topic.title}
-                                </span>
-                                <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                                  {topic.difficulty}
-                                </span>
-                              </div>
-                              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                                {topic.summary}
-                              </p>
-                            </div>
-                          </label>
-
-                          <div className="flex flex-col items-end gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              disabled={stuGenerating}
-                              onClick={() => handleStudentLaunchQuiz([topic.id], 'practice', 5)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900 disabled:opacity-60"
-                            >
-                              <Sparkles className="w-3.5 h-3.5" />
-                              Quick Test (5 Qs)
-                            </button>
-                            <span className="text-[11px] font-mono text-slate-500 tabular-nums">
-                              {myTopicAttempts.length} taken
-                              {bestAcc !== null ? ` · Best ${bestAcc}%` : ''}
-                            </span>
-                          </div>
+                      <div key={chapterGroup.chapterTitle} className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                          <h3 className="font-display text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                            {chapterGroup.chapterTitle}
+                          </h3>
+                          <span className="text-[11px] font-mono text-slate-500">
+                            {chCompleted}/{chapterGroup.topics.length} completed
+                          </span>
                         </div>
 
-                        <ul className="pl-7 space-y-1 text-xs text-slate-600 dark:text-slate-400">
-                          {topic.keyPoints.map((kp, i) => (
-                            <li key={i} className="flex items-start gap-2">
-                              <Layers className="w-3.5 h-3.5 text-blue-700 shrink-0 mt-0.5" />
-                              <span>{kp}</span>
-                            </li>
-                          ))}
-                        </ul>
+                        {chapterGroup.topics.map((topic) => {
+                          const checked = effectiveSelectedTopicIds.includes(topic.id);
+                          const prog = topicProgressById.get(topic.id);
+                          const completed = prog?.completed ?? false;
+                          const needsRetry = prog?.status === 'needs_retry';
+                          const readMin = topic.readMinutes ?? DEFAULT_TOPIC_READ_MINUTES;
+                          const quizMin = topic.quizMinutes ?? DEFAULT_TOPIC_QUIZ_MINUTES;
+
+                          const cardColorClass = completed
+                            ? 'border-emerald-500 bg-emerald-50/75 dark:bg-emerald-950/25'
+                            : needsRetry
+                              ? 'border-amber-400 bg-amber-50/60 dark:bg-amber-950/20'
+                              : 'border-indigo-300 dark:border-indigo-700 bg-indigo-50/45 dark:bg-indigo-950/20';
+
+                          return (
+                            <div
+                              key={topic.id}
+                              className={`rounded-xl border-2 p-4 space-y-3 transition-colors ${cardColorClass} ${
+                                checked ? 'ring-2 ring-blue-700 ring-offset-1 dark:ring-offset-slate-900' : ''
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <label className="flex items-start gap-3 cursor-pointer flex-1 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleTopicSelection(topic.id)}
+                                    className="mt-1 rounded border-slate-300"
+                                  />
+                                  <div className="space-y-1 min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="font-mono text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                                        #{topic.order}
+                                      </span>
+                                      <span className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+                                        {topic.title}
+                                      </span>
+                                      {completed ? (
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-600 text-white">
+                                          <CheckCircle2 className="w-3 h-3" /> Completed
+                                        </span>
+                                      ) : needsRetry ? (
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-600 text-white">
+                                          <AlertCircle className="w-3 h-3" /> Needs Retry
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded bg-indigo-600 text-white">
+                                          <Clock className="w-3 h-3" /> Uncompleted · Pending
+                                        </span>
+                                      )}
+                                      <span className="text-[11px] px-2 py-0.5 rounded bg-white/80 dark:bg-slate-900 text-slate-700 dark:text-slate-300">
+                                        {topic.difficulty}
+                                      </span>
+                                      <span className="text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                                        {readMin}m read · {quizMin}m eval
+                                      </span>
+                                    </div>
+                                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                                      {topic.summary}
+                                    </p>
+                                  </div>
+                                </label>
+
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => openTopicReader([topic.id])}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                                  >
+                                    <BookOpen className="w-3.5 h-3.5 text-blue-700" />
+                                    Read Full Notes ({readMin}m)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={stuGenerating}
+                                    onClick={() =>
+                                      handleStudentLaunchQuiz(
+                                        [topic.id],
+                                        'exam',
+                                        Math.max(6, stuNumQuestions)
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900 disabled:opacity-60"
+                                  >
+                                    <Sparkles className="w-3.5 h-3.5" />
+                                    {prog && prog.attemptsCount > 0 ? 'Retake (New Qs)' : `${quizMin}m Eval Quiz`}
+                                  </button>
+                                </div>
+                              </div>
+
+                              <ul className="pl-7 space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                                {topic.keyPoints.map((kp, i) => (
+                                  <li key={i} className="flex items-start gap-2">
+                                    <Layers className="w-3.5 h-3.5 text-blue-700 shrink-0 mt-0.5" />
+                                    <span>{kp}</span>
+                                  </li>
+                                ))}
+                              </ul>
+
+                              {/* Topic Attempt Stats & Where to Improve */}
+                              <div className="pl-7 pt-2 border-t border-black/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                <div className="flex flex-wrap items-center gap-3 font-mono text-slate-700 dark:text-slate-300 tabular-nums">
+                                  <span>Attempts: {prog?.attemptsCount ?? 0}</span>
+                                  {prog?.attemptsToComplete ? (
+                                    <span className="text-emerald-800 dark:text-emerald-300 font-semibold">
+                                      Completed in {prog.attemptsToComplete} attempt{prog.attemptsToComplete > 1 ? 's' : ''}
+                                    </span>
+                                  ) : null}
+                                  <span>
+                                    Best Accuracy: {prog?.bestAccuracy !== null && prog?.bestAccuracy !== undefined ? `${prog.bestAccuracy}%` : '—'}
+                                  </span>
+                                  <span>
+                                    Time Taken: {prog && prog.totalTimeTakenSec > 0 ? formatDurationCompact(prog.totalTimeTakenSec) : '—'}
+                                  </span>
+                                </div>
+                                {prog && prog.attemptsCount > 0 && prog.whereToImprove[0] && (
+                                  <span className="text-slate-700 dark:text-slate-300 truncate max-w-full">
+                                    Focus: {prog.whereToImprove[0]}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     );
                   })}
@@ -2002,11 +2621,11 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="font-display text-sm font-bold">
-                        Create Custom Quiz on Selected Topics (Unlimited)
+                        Create Custom Evaluation Quiz on Selected Topics (Fresh Questions Every Attempt)
                       </h3>
                       <p className="text-xs text-slate-500">
                         {effectiveSelectedTopicIds.length > 0
-                          ? `${effectiveSelectedTopicIds.length} topic(s) selected — your teacher sees every score you achieve.`
+                          ? `${effectiveSelectedTopicIds.length} topic(s) selected — questions follow Bloom's taxonomy and never repeat across attempts.`
                           : 'Check one or more topics above, or launch across all topics in this document.'}
                       </p>
                     </div>
@@ -2056,7 +2675,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                         </div>
                         <div>
                           <label htmlFor="st-doc-bloom" className="block text-xs font-medium mb-1">
-                            Bloom Level
+                            Primary Bloom Focus
                           </label>
                           <select
                             id="st-doc-bloom"
@@ -2081,8 +2700,8 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                             onChange={(e) => setStuPlayMode(e.target.value as 'practice' | 'exam')}
                             className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs"
                           >
+                            <option value="exam">Exam (10m Timed)</option>
                             <option value="practice">Practice (Untimed)</option>
-                            <option value="exam">Exam (Timed)</option>
                           </select>
                         </div>
                       </div>
@@ -2117,13 +2736,13 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                       </div>
 
                       {(() => {
-                        const counts = computeProgressiveStageCounts(Math.max(5, Math.min(30, Number(stuNumQuestions) || 5)));
+                        const counts = computeProgressiveStageCounts(Math.max(5, Math.min(30, Number(stuNumQuestions) || 6)));
                         return (
                           <div className="rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 px-3 py-2 text-[11px] text-slate-700 dark:text-slate-300">
                             <span className="font-semibold text-blue-900 dark:text-blue-200">
-                              3-Stage Progressive Order ({stuDifficulty}):
+                              3-Stage Progressive &amp; Bloom Order ({stuDifficulty}):
                             </span>{' '}
-                            Understanding ({counts.understanding}) → Applicative ({counts.applicative}) → Hard Capability Check ({counts.capability}). Results & noticed activity show after submit.
+                            Understanding ({counts.understanding}) → Applicative ({counts.applicative}) → Hard Capability Check ({counts.capability}). Stats &amp; where-to-improve feedback show immediately after submit.
                           </div>
                         );
                       })()}
@@ -2147,7 +2766,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                         </div>
                         <div>
                           <label htmlFor="st-doc-timer" className="block text-xs font-medium mb-1">
-                            Exam Timer (seconds)
+                            Evaluation Timer (seconds)
                           </label>
                           <input
                             id="st-doc-timer"
@@ -2188,16 +2807,22 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                     >
                       <Sparkles className="w-4 h-4" />
                       {stuGenerating
-                        ? 'Synthesizing Topic Quiz...'
-                        : `Create & Launch Quiz (${stuNumQuestions} Qs · ${stuPlayMode === 'practice' ? 'Practice' : 'Exam'})`}
+                        ? 'Synthesizing Topic Evaluation...'
+                        : `Create & Launch Evaluation (${stuNumQuestions} Qs · ${stuPlayMode === 'practice' ? 'Practice' : '10m Exam'})`}
                     </button>
                     <button
                       type="button"
                       disabled={stuGenerating}
-                      onClick={() => handleStudentLaunchQuiz(undefined, 'exam', stuNumQuestions)}
+                      onClick={() =>
+                        openTopicReader(
+                          effectiveSelectedTopicIds.length > 0
+                            ? effectiveSelectedTopicIds
+                            : selectedDoc.topics.map((t) => t.id)
+                        )
+                      }
                       className="px-4 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-60"
                     >
-                      Self-Test in Timed Exam Mode
+                      Open 20-Min Reader First
                     </button>
                   </div>
                 </div>
@@ -2210,7 +2835,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                 </h3>
                 {myDocAttempts.length === 0 ? (
                   <p className="text-xs text-slate-500">
-                    You have not taken a quiz on this document yet. Select any topic above to begin.
+                    You have not taken an evaluation quiz on this document yet. Read any topic above to begin.
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -2222,13 +2847,21 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                         <div className="min-w-0">
                           <p className="font-semibold text-slate-900 dark:text-slate-100 truncate">
                             {att.topicTitles?.join(', ') || att.quizTitle}
+                            {att.attemptNumber ? ` (Attempt #${att.attemptNumber})` : ''}
                           </p>
                           <p className="text-slate-500">
                             {att.mode.toUpperCase()} · {new Date(att.createdAt).toLocaleString()} ·{' '}
-                            {att.timeTakenSec}s
+                            {formatDurationCompact(att.timeTakenSec)} eval
+                            {att.readingTimeSec ? ` · ${formatDurationCompact(att.readingTimeSec)} read` : ''}
                           </p>
                         </div>
-                        <span className="font-mono font-bold tabular-nums">
+                        <span
+                          className={`font-mono font-bold tabular-nums ${
+                            att.accuracy >= TOPIC_COMPLETION_MIN_ACCURACY
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-amber-700 dark:text-amber-400'
+                          }`}
+                        >
                           {att.score}/{att.maxScore} ({att.accuracy}%)
                         </span>
                       </div>

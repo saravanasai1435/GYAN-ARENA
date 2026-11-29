@@ -1,14 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Award,
-  Calendar,
-  Layers,
+  Database,
   Megaphone,
   Plus,
   Printer,
-  Share2,
   Sparkles,
-  Trophy,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -18,12 +15,12 @@ import type {
   QuestionBankItem,
   Quiz,
   QuizMode,
-  QuizShare,
-  StudyPlanDay,
 } from '../types';
-import { getDueFlashcards, scheduleNextLeitnerBox } from '../utils/leitner';
 import { computeWeakTopics } from '../utils/quizScoring';
 import { canChangeDisplayName, getPasswordStrength, validateDisplayName } from '../utils/idGenerator';
+import { computeStudentLevelingSummary } from '../utils/leveling';
+import { GlobalLeaderboardCard } from './GlobalLeaderboardCard';
+import { StudentLevelProgressCard } from './StudentLevelProgressCard';
 import { StudyStreakWidget } from './StudyStreakWidget';
 import type { WorkspaceTab } from './WorkspaceShell';
 
@@ -33,13 +30,14 @@ export const StudentDashboardView: React.FC<{
 }> = ({ onNavigate, onLaunchQuiz }) => {
   const {
     currentUser,
+    institute,
     users,
     batches,
     quizzes,
     attempts,
-    flashcards,
     assignments,
     submissions,
+    leaderboardEntries,
     showTour,
     dismissTour,
   } = useApp();
@@ -58,36 +56,29 @@ export const StudentDashboardView: React.FC<{
   );
 
   const weakTopics = computeWeakTopics(myAttempts.flatMap((a) => a.answers), 70);
-  const battleAttempts = myAttempts.filter((a) => a.source === 'battle');
-  const level = Math.floor(currentUser.xp / 250) + 1;
-
-  // Weekly batch leaderboard (display names only!)
-  const batchPeers = users
-    .filter(
-      (u) =>
-        u.role === 'student' &&
-        u.onboardingComplete &&
-        u.batchIds.some((bid) => currentUser.batchIds.includes(bid))
-    )
-    .sort((a, b) => b.xp - a.xp)
-    .slice(0, 5);
+  const levelingSummary = computeStudentLevelingSummary(
+    currentUser.xp,
+    myAttempts,
+    currentUser.battleWins ?? 0
+  );
+  const { level, title: levelTitle, totalXp } = levelingSummary.levelProgress;
 
   const tourSteps = [
     {
-      title: '1. AI Quiz Studio',
-      body: 'Upload PDFs, DOCX files, or page photos to generate tagged quizzes, summaries, and flashcards.',
+      title: '1. Teacher Docs & Complete Reading',
+      body: 'Open full faculty PDF topics, read the complete detailed material, and take randomized Bloom evaluations.',
     },
     {
-      title: '2. Pending Assignments',
-      body: 'Check batch deadlines in Assignments and launch monitored exams before the due date.',
+      title: '2. AI Quiz Studio',
+      body: 'Upload notes or images to synthesize tagged Bloom’s taxonomy quizzes and high-yield summaries.',
     },
     {
-      title: '3. Live Battle Rooms',
-      body: 'Challenge classmates with a 6-character code, power-ups, and real-time leaderboards.',
+      title: '3. Pending Assignments & Battles',
+      body: 'Complete monitored batch assignments or challenge classmates in live Battle Rooms with power-ups.',
     },
     {
-      title: '4. Weak Topics & Planner',
-      body: 'Every quiz tracks chapter & Bloom accuracy so you can drill weak topics or generate a 7-day study plan.',
+      title: '4. Level Progress & Leaderboard',
+      body: 'Earn XP from quizzes and battle wins to level up and climb the global student leaderboard.',
     },
   ];
 
@@ -169,8 +160,8 @@ export const StudentDashboardView: React.FC<{
       {/* Gamification & Progress Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <p className="text-xs text-slate-500">XP & Level</p>
-          <p className="font-mono text-2xl font-bold mt-1 tabular-nums">Lv.{level} · {currentUser.xp} XP</p>
+          <p className="text-xs text-slate-500">Current Level · {levelTitle}</p>
+          <p className="font-mono text-2xl font-bold mt-1 tabular-nums">Lv.{level} · {totalXp} XP</p>
         </div>
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
           <p className="text-xs text-slate-500 flex items-center gap-1.5">
@@ -186,10 +177,19 @@ export const StudentDashboardView: React.FC<{
           <p className="font-mono text-2xl font-bold mt-1 tabular-nums">{pendingAssignments.length}</p>
         </div>
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5">
-          <p className="text-xs text-slate-500">Battles Played</p>
-          <p className="font-mono text-2xl font-bold mt-1 tabular-nums">{battleAttempts.length}</p>
+          <p className="text-xs text-slate-500">Battle Wins</p>
+          <p className="font-mono text-2xl font-bold mt-1 tabular-nums">
+            {levelingSummary.battleWins} / {levelingSummary.battlePlayed}
+          </p>
         </div>
       </div>
+
+      {/* Level Progress Bar Card */}
+      <StudentLevelProgressCard
+        summary={levelingSummary}
+        onPracticeQuiz={() => onNavigate('quiz_studio')}
+        onEnterBattle={() => onNavigate('battle_rooms')}
+      />
 
       <div className="grid lg:grid-cols-12 gap-6">
         {/* Recent Quizzes & Score Trend */}
@@ -214,34 +214,16 @@ export const StudentDashboardView: React.FC<{
           )}
         </div>
 
-        {/* Study Streak Calendar + Weekly Batch Leaderboard & Weak Topics */}
+        {/* Study Streak Calendar + Weak Topics */}
         <div className="lg:col-span-5 min-w-0 space-y-6">
           <StudyStreakWidget
             userId={currentUser.uid}
             recordedStreak={currentUser.streak}
             attempts={attempts}
-            flashcards={flashcards}
+            flashcards={[]}
             submissions={submissions}
             onPracticeToday={() => onNavigate('quiz_studio')}
           />
-
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-3">
-            <h2 className="font-display text-base font-semibold flex items-center gap-2">
-              <Trophy className="w-4 h-4 text-amber-600" />
-              Weekly Batch Leaderboard
-            </h2>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {batchPeers.map((peer, idx) => (
-                <div key={peer.uid} className="py-2 flex items-center justify-between text-xs">
-                  <span>
-                    <strong className="font-mono mr-2">#{idx + 1}</strong>
-                    {peer.displayName || 'Scholar'}
-                  </span>
-                  <span className="font-mono font-semibold tabular-nums">{peer.xp} XP</span>
-                </div>
-              ))}
-            </div>
-          </div>
 
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-3">
             <h2 className="font-display text-base font-semibold">Weak Topics & Badges</h2>
@@ -256,290 +238,18 @@ export const StudentDashboardView: React.FC<{
           </div>
         </div>
       </div>
-    </div>
-  );
-};
 
-export const FlashcardsView: React.FC = () => {
-  const { currentUser, flashcards, updateFlashcard, addToast } = useApp();
-  const [flipped, setFlipped] = useState(false);
-
-  const myCards = useMemo(
-    () => flashcards.filter((c) => c.userId === currentUser?.uid),
-    [flashcards, currentUser]
-  );
-  const dueCards = useMemo(() => getDueFlashcards(myCards), [myCards]);
-  const activeCard = dueCards[0] || myCards[0] || null;
-
-  const handleReview = async (correct: boolean) => {
-    if (!activeCard) return;
-    const next = scheduleNextLeitnerBox(activeCard.box, correct);
-    await updateFlashcard(activeCard.id, { ...next, lastReviewedAt: new Date().toISOString() });
-    setFlipped(false);
-    addToast('info', correct ? `Moved to Leitner Box ${next.box}.` : 'Reset to Box 1 for tomorrow.');
-  };
-
-  return (
-    <div className="max-w-2xl space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold">Leitner Flashcards</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {dueCards.length} cards due for spaced-repetition review out of {myCards.length} total cards.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-5 gap-2 text-center text-xs">
-        {[1, 2, 3, 4, 5].map((boxNum) => (
-          <div key={boxNum} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5">
-            <p className="text-slate-500">Box {boxNum}</p>
-            <p className="font-mono font-bold text-base mt-0.5 tabular-nums">
-              {myCards.filter((c) => c.box === boxNum).length}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {activeCard ? (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 space-y-6">
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span>{activeCard.subject} · {activeCard.chapter}</span>
-            <span className="font-mono">Box {activeCard.box}</span>
-          </div>
-          <div
-            onClick={() => setFlipped((f) => !f)}
-            className="min-h-[160px] flex items-center justify-center text-center cursor-pointer rounded-xl bg-slate-50 dark:bg-slate-950 p-6 border border-slate-200 dark:border-slate-800"
-          >
-            <p className="font-display text-lg font-semibold leading-relaxed">
-              {flipped ? activeCard.back : activeCard.front}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => setFlipped((f) => !f)}
-              className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
-            >
-              {flipped ? 'Show Question' : 'Flip Card'}
-            </button>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleReview(false)}
-                className="px-4 py-2 rounded-lg border border-red-300 dark:border-red-800 text-red-700 dark:text-red-400 text-xs font-semibold"
-              >
-                Need Review
-              </button>
-              <button
-                type="button"
-                onClick={() => handleReview(true)}
-                className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
-              >
-                Got It
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500">
-          Generate flashcards from your notes inside AI Quiz Studio.
-        </div>
-      )}
-    </div>
-  );
-};
-
-export const StudyPlannerView: React.FC = () => {
-  const { currentUser, batches, attempts, addToast } = useApp();
-  const [examDate, setExamDate] = useState(new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
-  const [dailyMinutes, setDailyMinutes] = useState(45);
-  const [plan, setPlan] = useState<StudyPlanDay[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  const handleGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentUser) return;
-    setLoading(true);
-    const myBatches = batches.filter((b) => currentUser.batchIds.includes(b.id));
-    const subjects = Array.from(new Set(myBatches.flatMap((b) => b.subjects)));
-    const myWeak = computeWeakTopics(
-      attempts.filter((a) => a.userId === currentUser.uid).flatMap((a) => a.answers)
-    ).map((w) => `${w.chapter}: ${w.topic}`);
-
-    try {
-      const resp = await fetch('/api/ai/study-plan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ examDate, weakTopics: myWeak, subjects, dailyMinutes }),
-      });
-      const json = await resp.json();
-      if (!resp.ok) {
-        addToast('error', json.error || 'Could not generate plan.');
-      } else {
-        setPlan(json.days || []);
-      }
-    } catch {
-      addToast('error', 'Failed to reach study planner service.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold">AI Study Planner</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          Set your upcoming exam date and receive a daily quiz and revision schedule tailored to your weak chapters.
-        </p>
-      </div>
-      <form onSubmit={handleGenerate} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex flex-wrap items-end gap-4">
-        <div>
-          <label htmlFor="sp-date" className="block text-xs font-medium mb-1">Exam Date</label>
-          <input id="sp-date" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm" />
-        </div>
-        <div>
-          <label htmlFor="sp-min" className="block text-xs font-medium mb-1">Daily Study Minutes</label>
-          <input id="sp-min" type="number" min={15} max={240} value={dailyMinutes} onChange={(e) => setDailyMinutes(Number(e.target.value))} className="w-32 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono" />
-        </div>
-        <button type="submit" disabled={loading} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900">
-          <Calendar className="w-4 h-4" />
-          {loading ? 'Building Schedule...' : 'Generate 7-Day Plan'}
-        </button>
-      </form>
-
-      {plan.length > 0 && (
-        <div className="grid md:grid-cols-2 gap-4">
-          {plan.map((day) => (
-            <div key={day.day} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-2">
-              <div className="flex items-center justify-between text-xs text-slate-500">
-                <span className="font-mono font-semibold">Day {day.day} · {day.date}</span>
-                <span>{day.recommendedQuizCount} quiz(zes)</span>
-              </div>
-              <h3 className="font-display text-base font-bold">{day.focusSubject} — {day.focusChapter}</h3>
-              <ul className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                {day.tasks.map((task, idx) => <li key={idx}>· {task}</li>)}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
-
-export const SharedQuizzesView: React.FC<{
-  onLaunchShared: (quiz: Quiz, share: QuizShare) => void;
-}> = ({ onLaunchShared }) => {
-  const { currentUser, quizzes, shares, addToast } = useApp();
-  const [codeInput, setCodeInput] = useState('');
-
-  const handleOpenCode = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = codeInput.trim().toUpperCase();
-    const share = shares.find((s) => s.code === clean);
-    const quiz = quizzes.find((q) => q.id === share?.quizId || q.shareCode === clean);
-    if (!quiz || !share) {
-      addToast('error', 'Shared quiz code not found.');
-      return;
-    }
-    onLaunchShared(quiz, share);
-  };
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold">Shared Quizzes</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          Attempt peer-shared quizzes via 6-character code without exposing original uploaded study notes.
-        </p>
-      </div>
-
-      <form onSubmit={handleOpenCode} className="flex gap-2 max-w-md">
-        <input
-          type="text"
-          value={codeInput}
-          onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-          placeholder="Enter 6-char share code (e.g. ANS206)"
-          maxLength={6}
-          className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono uppercase"
-        />
-        <button type="submit" className="px-4 py-2 rounded-lg bg-blue-800 text-white text-xs font-semibold">
-          Open Quiz
-        </button>
-      </form>
-
-      <div className="grid md:grid-cols-2 gap-4">
-        {shares.map((s) => {
-          const quiz = quizzes.find((q) => q.id === s.quizId);
-          const isOwner = s.ownerId === currentUser?.uid;
-          return (
-            <div key={s.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-xs font-bold text-blue-800 dark:text-blue-400">Code: {s.code}</span>
-                <span className="text-xs text-slate-500 capitalize">{s.visibility.replace('_', ' ')}</span>
-              </div>
-              <h2 className="font-display text-base font-bold">{s.quizTitle}</h2>
-              <p className="text-xs text-slate-500">
-                {s.attemptCount} attempts · Average score: {s.avgScore}%
-              </p>
-              {isOwner && s.attemptors.length > 0 && (
-                <div className="text-xs text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-2">
-                  Recent attemptors: {s.attemptors.slice(0, 3).map((a) => `${a.displayName} (${a.score}%)`).join(', ')}
-                </div>
-              )}
-              {quiz && (
-                <button
-                  type="button"
-                  onClick={() => onLaunchShared(quiz, s)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-800 text-white text-xs font-semibold"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  Attempt Shared Quiz
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
-export const BookmarksView: React.FC = () => {
-  const { currentUser, bookmarks, updateBookmarkNote, toggleBookmark } = useApp();
-  const mine = bookmarks.filter((b) => b.userId === currentUser?.uid);
-  return (
-    <div className="space-y-6">
-      <h1 className="font-display text-2xl font-bold">Bookmarked Questions & Revision Notes</h1>
-      {mine.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-sm text-slate-500">
-          Bookmark tricky questions after any quiz to review them here with personal notes.
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {mine.map((bm) => (
-            <div key={bm.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs text-slate-500">{bm.question.subject} · {bm.question.chapter}</p>
-                  <p className="text-sm font-semibold mt-1">{bm.question.question}</p>
-                  <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1">Answer: {bm.question.correctAnswer}</p>
-                </div>
-                <button type="button" onClick={() => toggleBookmark(bm)} className="text-xs text-red-700 hover:underline">
-                  Remove
-                </button>
-              </div>
-              <textarea
-                rows={2}
-                value={bm.note}
-                onChange={(e) => updateBookmarkNote(bm.id, e.target.value)}
-                placeholder="Write a personal revision note..."
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 text-xs"
-              />
-            </div>
-          ))}
-        </div>
-      )}
+      {/* Global Leaderboard (Quiz + Battle Room XP) */}
+      <GlobalLeaderboardCard
+        users={users}
+        attempts={attempts}
+        batches={batches}
+        instituteCode={institute.code}
+        currentUser={currentUser}
+        remoteEntries={leaderboardEntries}
+        onPracticeQuiz={() => onNavigate('quiz_studio')}
+        onEnterBattle={() => onNavigate('battle_rooms')}
+      />
     </div>
   );
 };
@@ -616,7 +326,7 @@ export const AnnouncementsView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-2xl font-bold">Institute & Batch Announcements</h1>
+      <h1 className="font-display text-2xl font-bold">College & Batch Announcements</h1>
       {isStaff && (
         <form onSubmit={handlePost} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-3">
           <h2 className="font-display text-base font-semibold flex items-center gap-2"><Megaphone className="w-4 h-4 text-blue-700" /> Post Announcement</h2>
@@ -635,7 +345,7 @@ export const AnnouncementsView: React.FC = () => {
         {announcements.map((a) => (
           <div key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-1.5">
             <div className="flex items-center justify-between text-xs text-slate-500">
-              <span>{a.authorName} {a.batchId ? `· ${batches.find((b) => b.id === a.batchId)?.name}` : '· Institute-wide'}</span>
+              <span>{a.authorName} {a.batchId ? `· ${batches.find((b) => b.id === a.batchId)?.name}` : '· College-wide'}</span>
               <span>{new Date(a.createdAt).toLocaleDateString()}</span>
             </div>
             <h3 className="font-display text-base font-bold">{a.title}</h3>
@@ -826,7 +536,7 @@ export const StudentSettingsView: React.FC = () => {
 
       <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-2">
         <h2 className="font-display text-base font-semibold flex items-center gap-2">
-          <Layers className="w-4 h-4 text-blue-700" /> Offline PWA Cache
+          <Database className="w-4 h-4 text-blue-700" /> Offline PWA Cache
         </h2>
         <p className="text-xs text-slate-600 dark:text-slate-400">
           {quizzes.length} previously loaded quizzes are cached locally in this browser for offline practice.

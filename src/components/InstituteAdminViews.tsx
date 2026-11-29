@@ -1,5 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   KeyRound,
   Plus,
@@ -14,12 +17,13 @@ import {
 import { useApp } from '../context/AppContext';
 import type { UserProfile } from '../types';
 import { downloadCsvFile, exportRowsToCsv, parseStudentsCsv } from '../utils/csvAndExport';
-import { detectPerformanceAlerts } from '../utils/quizScoring';
+import { computeAllStudentsTopicProgress } from '../utils/docTopics';
+import { detectPerformanceAlerts, formatDurationCompact } from '../utils/quizScoring';
 import { QRCodeBox } from './QRCodeBox';
 import type { WorkspaceTab } from './WorkspaceShell';
 
 export const AdminTeacherDashboard: React.FC<{ onNavigate: (tab: WorkspaceTab) => void }> = ({ onNavigate }) => {
-  const { currentUser, institute, users, batches, quizzes, attempts, assignments, addToast } = useApp();
+  const { currentUser, institute, users, batches, quizzes, attempts, assignments, studyDocs, addToast } = useApp();
 
   const students = useMemo(() => {
     const allStudents = users.filter((u) => u.role === 'student');
@@ -58,6 +62,56 @@ export const AdminTeacherDashboard: React.FC<{ onNavigate: (tab: WorkspaceTab) =
 
   const maxDaily = Math.max(1, ...dailyActivity.map((d) => d.count));
 
+  const [progressSearch, setProgressSearch] = useState('');
+  const [progressBatchFilter, setProgressBatchFilter] = useState('all');
+  const [progressStatusFilter, setProgressStatusFilter] = useState<
+    'all' | 'completed_all' | 'in_progress' | 'not_started'
+  >('all');
+  const [progressPage, setProgressPage] = useState(1);
+  const [showAllProgressRows, setShowAllProgressRows] = useState(false);
+  const [expandedProgressUid, setExpandedProgressUid] = useState<string | null>(null);
+
+  const allStudentProgress = useMemo(
+    () => computeAllStudentsTopicProgress(studyDocs, students, attempts),
+    [studyDocs, students, attempts]
+  );
+
+  const filteredStudentProgress = useMemo(() => {
+    const q = progressSearch.trim().toLowerCase();
+    return allStudentProgress.filter((row) => {
+      if (progressBatchFilter !== 'all' && !row.student.batchIds.includes(progressBatchFilter)) {
+        return false;
+      }
+      if (progressStatusFilter !== 'all' && row.status !== progressStatusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        row.student.fullName.toLowerCase().includes(q) ||
+        (row.student.studentId || '').toLowerCase().includes(q) ||
+        (row.student.rollNo || '').toLowerCase().includes(q)
+      );
+    });
+  }, [allStudentProgress, progressBatchFilter, progressStatusFilter, progressSearch]);
+
+  const pageSize = 15;
+  const totalProgressPages = Math.max(1, Math.ceil(filteredStudentProgress.length / pageSize));
+  const safeProgressPage = Math.min(progressPage, totalProgressPages);
+  const visibleProgressRows = showAllProgressRows
+    ? filteredStudentProgress
+    : filteredStudentProgress.slice((safeProgressPage - 1) * pageSize, safeProgressPage * pageSize);
+
+  const staffProgressTotals = useMemo(() => {
+    const started = allStudentProgress.filter((r) => r.totalAttempts > 0).length;
+    const completedAll = allStudentProgress.filter((r) => r.status === 'completed_all').length;
+    const avgCompletion = allStudentProgress.length
+      ? Math.round(
+          allStudentProgress.reduce((s, r) => s + r.completionPercent, 0) / allStudentProgress.length
+        )
+      : 0;
+    return { started, completedAll, avgCompletion };
+  }, [allStudentProgress]);
+
   return (
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -66,7 +120,7 @@ export const AdminTeacherDashboard: React.FC<{ onNavigate: (tab: WorkspaceTab) =
             {currentUser?.role === 'admin' ? `${institute.name} — Admin Overview` : `Faculty Workspace — ${currentUser?.fullName}`}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Institute Code: <span className="font-mono font-semibold">{institute.code}</span> · Daily AI quota: {institute.dailyAiLimitPerStudent}/student
+            College Code: <span className="font-mono font-semibold">{institute.code}</span> · Daily AI quota: {institute.dailyAiLimitPerStudent}/student
           </p>
         </div>
 
@@ -196,6 +250,290 @@ export const AdminTeacherDashboard: React.FC<{ onNavigate: (tab: WorkspaceTab) =
             </div>
           )}
         </div>
+      </div>
+
+      {/* Every Student Topic Progress Table */}
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-bold">
+              Every Student Topic Progress ({filteredStudentProgress.length} of {students.length} students)
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {staffProgressTotals.started} active · {staffProgressTotals.completedAll} mastered all topics · {staffProgressTotals.avgCompletion}% avg topic completion
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <input
+              type="search"
+              aria-label="Search student progress"
+              value={progressSearch}
+              onChange={(e) => {
+                setProgressSearch(e.target.value);
+                setProgressPage(1);
+              }}
+              placeholder="Search name, ID, roll..."
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-1.5 w-44"
+            />
+            <select
+              aria-label="Filter progress by batch"
+              value={progressBatchFilter}
+              onChange={(e) => {
+                setProgressBatchFilter(e.target.value);
+                setProgressPage(1);
+              }}
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5"
+            >
+              <option value="all">All Batches</option>
+              {myBatches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter progress by completion status"
+              value={progressStatusFilter}
+              onChange={(e) => {
+                setProgressStatusFilter(
+                  e.target.value as 'all' | 'completed_all' | 'in_progress' | 'not_started'
+                );
+                setProgressPage(1);
+              }}
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5"
+            >
+              <option value="all">All Statuses</option>
+              <option value="in_progress">In Progress</option>
+              <option value="completed_all">All Topics Completed</option>
+              <option value="not_started">Pending Start</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                const csv = exportRowsToCsv(
+                  [
+                    'Student ID',
+                    'Full Name',
+                    'Roll No',
+                    'Completed Topics',
+                    'Total Topics',
+                    'Completion %',
+                    'Avg Accuracy %',
+                    'Total Attempts',
+                    'Eval Time Taken',
+                    'Read Time Logged',
+                    'Where to Improve / Focus',
+                  ],
+                  filteredStudentProgress.map((r) => [
+                    r.student.studentId || r.student.uid,
+                    r.student.fullName,
+                    r.student.rollNo || '',
+                    r.completedTopics,
+                    r.totalTopics,
+                    r.completionPercent,
+                    r.avgAccuracy,
+                    r.totalAttempts,
+                    formatDurationCompact(r.totalTimeTakenSec),
+                    formatDurationCompact(r.totalReadingTimeSec),
+                    r.weakestFocus,
+                  ])
+                );
+                downloadCsvFile('every-student-topic-progress.csv', csv);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+            >
+              <Download className="w-3.5 h-3.5" /> Export CSV
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                <th className="py-2 pr-3">Student</th>
+                <th className="py-2 pr-3">Topics Completed</th>
+                <th className="py-2 pr-3 text-right">Avg Accuracy</th>
+                <th className="py-2 pr-3 text-right">Attempts</th>
+                <th className="py-2 pr-3 text-right">Time Taken</th>
+                <th className="py-2 pr-3">Where to Improve</th>
+                <th className="py-2 text-right">Breakdown</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {visibleProgressRows.map((row) => {
+                const isExpanded = expandedProgressUid === row.student.uid;
+                return (
+                  <React.Fragment key={row.student.uid}>
+                    <tr className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                      <td className="py-2.5 pr-3 whitespace-nowrap">
+                        <p className="font-semibold text-slate-900 dark:text-slate-100">
+                          {row.student.fullName}
+                        </p>
+                        <p className="text-[11px] font-mono text-slate-500">
+                          {row.student.studentId} {row.student.rollNo ? `· ${row.student.rollNo}` : ''}
+                        </p>
+                      </td>
+                      <td className="py-2.5 pr-3 min-w-[150px]">
+                        <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                          <span
+                            className={
+                              row.completedTopics > 0
+                                ? 'text-emerald-700 dark:text-emerald-400 font-bold'
+                                : 'text-slate-600 dark:text-slate-400'
+                            }
+                          >
+                            {row.completedTopics} / {row.totalTopics}
+                          </span>
+                          <span className="text-slate-500">{row.completionPercent}%</span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            style={{ width: `${row.completionPercent}%` }}
+                            className={`h-full ${
+                              row.completedTopics === row.totalTopics && row.totalTopics > 0
+                                ? 'bg-emerald-600'
+                                : row.completedTopics > 0
+                                  ? 'bg-emerald-500'
+                                  : 'bg-indigo-400'
+                            }`}
+                          />
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-3 text-right font-mono font-bold tabular-nums">
+                        {row.totalAttempts > 0 ? `${row.avgAccuracy}%` : '—'}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
+                        {row.totalAttempts}
+                      </td>
+                      <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                        {row.totalTimeTakenSec > 0 ? formatDurationCompact(row.totalTimeTakenSec) : '—'}
+                      </td>
+                      <td className="py-2.5 pr-3 max-w-[220px] truncate text-slate-600 dark:text-slate-300">
+                        {row.weakestFocus}
+                      </td>
+                      <td className="py-2.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedProgressUid(isExpanded ? null : row.student.uid)
+                          }
+                          className="inline-flex items-center gap-1 text-blue-800 dark:text-blue-400 hover:underline font-medium"
+                        >
+                          {isExpanded ? (
+                            <>
+                              Hide <ChevronUp className="w-3.5 h-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              Topics <ChevronDown className="w-3.5 h-3.5" />
+                            </>
+                          )}
+                        </button>
+                      </td>
+                    </tr>
+
+                    {isExpanded && (
+                      <tr>
+                        <td colSpan={7} className="py-3 px-4 bg-slate-50 dark:bg-slate-950">
+                          <div className="space-y-3">
+                            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                              {row.summary.perTopic.map((item) => (
+                                <div
+                                  key={item.topic.id}
+                                  className={`rounded-lg border p-3 text-xs space-y-1 ${
+                                    item.completed
+                                      ? 'border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/25'
+                                      : item.status === 'needs_retry'
+                                        ? 'border-amber-400 bg-amber-50/60 dark:bg-amber-950/20'
+                                        : 'border-indigo-300 bg-indigo-50/40 dark:bg-indigo-950/20'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                      #{item.topic.order} {item.topic.title}
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                                        item.completed
+                                          ? 'bg-emerald-600 text-white'
+                                          : item.status === 'needs_retry'
+                                            ? 'bg-amber-600 text-white'
+                                            : 'bg-indigo-600 text-white'
+                                      }`}
+                                    >
+                                      {item.completed && <CheckCircle2 className="w-2.5 h-2.5" />}
+                                      {item.completed
+                                        ? 'Completed'
+                                        : item.status === 'needs_retry'
+                                          ? 'Needs Retry'
+                                          : 'Pending'}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                                    Attempts: {item.attemptsCount}
+                                    {item.attemptsToComplete ? ` (Done in ${item.attemptsToComplete})` : ''} · Best:{' '}
+                                    {item.bestAccuracy !== null ? `${item.bestAccuracy}%` : '—'} · Time:{' '}
+                                    {item.totalTimeTakenSec > 0 ? formatDurationCompact(item.totalTimeTakenSec) : '—'}
+                                  </p>
+                                  {item.whereToImprove[0] && (
+                                    <p className="text-[11px] text-slate-600 dark:text-slate-400 truncate">
+                                      {item.whereToImprove[0]}
+                                    </p>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {filteredStudentProgress.length > pageSize && (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+            <span className="text-slate-500">
+              {showAllProgressRows
+                ? `Showing all ${filteredStudentProgress.length} students`
+                : `Page ${safeProgressPage} of ${totalProgressPages} (${filteredStudentProgress.length} students)`}
+            </span>
+            <div className="flex items-center gap-2">
+              {!showAllProgressRows && (
+                <>
+                  <button
+                    type="button"
+                    disabled={safeProgressPage <= 1}
+                    onClick={() => setProgressPage((p) => Math.max(1, p - 1))}
+                    className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeProgressPage >= totalProgressPages}
+                    onClick={() => setProgressPage((p) => Math.min(totalProgressPages, p + 1))}
+                    className="px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowAllProgressRows((s) => !s)}
+                className="px-2.5 py-1 rounded border border-blue-700 text-blue-800 dark:text-blue-400 font-medium"
+              >
+                {showAllProgressRows ? 'Paginate (15/page)' : `Show All (${filteredStudentProgress.length})`}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Batches Overview */}
@@ -868,20 +1206,20 @@ export const InstituteSettingsView: React.FC = () => {
       dailyAiLimitPerStudent: Number(dailyLimit) || 10,
       minPasswordLength: Number(minPw) || 8,
     });
-    addToast('success', 'Institute branding and policy settings saved.');
+    addToast('success', 'College branding and policy settings saved.');
   };
 
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold">Institute Branding & Policies</h1>
+        <h1 className="font-display text-2xl font-bold">College Portal & Policies</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Customize institute name, ID card colors, daily AI quiz limits, and password policy.
+          Customize college name, ID card colors, daily AI quiz limits, and password policy.
         </p>
       </div>
       <form onSubmit={handleSave} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
         <div>
-          <label htmlFor="inst-name-set" className="block text-xs font-medium mb-1">Institute Name</label>
+          <label htmlFor="inst-name-set" className="block text-xs font-medium mb-1">College Name</label>
           <input
             id="inst-name-set"
             type="text"
@@ -927,7 +1265,7 @@ export const InstituteSettingsView: React.FC = () => {
           </div>
         </div>
         <button type="submit" className="px-5 py-2.5 rounded-lg bg-blue-800 text-white text-sm font-semibold hover:bg-blue-900">
-          Save Institute Settings
+          Save College Settings
         </button>
       </form>
     </div>
