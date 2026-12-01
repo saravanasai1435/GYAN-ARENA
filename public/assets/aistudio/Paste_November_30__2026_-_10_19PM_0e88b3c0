@@ -1,0 +1,1368 @@
+<!-- Faculty Document & Chapter Ingestion -->
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_tab" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Sans+3:wght@400;600&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-fixed-dim": "#6bd8cb", "surface-bright": "#f8f9ff", "on-secondary-container": "#006f66", "on-primary-fixed-variant": "#244c56", "tertiary": "#301b00", "on-error": "#ffffff", "surface-container-high": "#dce9ff", "surface-container-highest": "#d3e4fe", "inverse-on-surface": "#eaf1ff", "on-error-container": "#93000a", "on-background": "#0b1c30", "on-tertiary": "#ffffff", "background": "#f8f9ff", "surface-container": "#e5eeff", "on-primary-container": "#7ca4ae", "primary-fixed-dim": "#a5cdd8", "on-primary-fixed": "#001f26", "surface-variant": "#d3e4fe", "error-container": "#ffdad6", "on-secondary-fixed-variant": "#005049", "surface-container-low": "#eff4ff", "on-primary": "#ffffff", "surface": "#f8f9ff", "inverse-primary": "#a5cdd8", "on-tertiary-container": "#db8c00", "on-tertiary-fixed": "#2a1700", "outline": "#71787a", "tertiary-container": "#4d2e00", "inverse-surface": "#213145", "secondary-container": "#86f2e4", "primary-container": "#0e3a43", "surface-tint": "#3d646e", "secondary": "#006a61", "outline-variant": "#c1c8ca", "surface-container-lowest": "#ffffff", "error": "#ba1a1a", "on-secondary-fixed": "#00201d", "on-secondary": "#ffffff", "on-surface": "#0b1c30", "on-tertiary-fixed-variant": "#653e00", "primary": "#00242b", "surface-dim": "#cbdbf5", "tertiary-fixed-dim": "#ffb95f", "on-surface-variant": "#41484a", "primary-fixed": "#c0e9f5", "secondary-fixed": "#89f5e7", "tertiary-fixed": "#ffddb8" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "gutter": "1rem", "space-xl": "2rem", "gutter-sm": "0.75rem", "space-sm": "0.5rem", "margin": "1rem", "space-xs": "0.25rem", "margin-sm": "0.75rem", "space-md": "1rem", "space-lg": "1.5rem" }, "fontFamily": { "headline-md": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "body-lg": ["\"Source Sans 3\""], "body-sm": ["\"Source Sans 3\""], "label-sm": ["Plus Jakarta Sans"], "headline-lg-mobile": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "body-md": ["\"Source Sans 3\""], "headline-lg": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"] }, "fontSize": { "headline-md": ["20px", {"lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600"}], "headline-sm": ["17px", {"lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600"}], "body-lg": ["16px", {"lineHeight": "26px", "letterSpacing": "0em", "fontWeight": "400"}], "body-sm": ["12px", {"lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400"}], "label-sm": ["10px", {"lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700"}], "headline-lg-mobile": ["24px", {"lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "label-md": ["11px", {"lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600"}], "body-md": ["14px", {"lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400"}], "headline-lg": ["30px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "label-lg": ["13px", {"lineHeight": "18px", "letterSpacing": "0.02em", "fontWeight": "600"}] } } } }</script></head><body class="bg-surface font-body-md text-on-surface antialiased flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe"><div class="h-16 px-gutter flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="KVSR HAPpy LEARN Logo" class="h-8 w-auto object-contain flex-shrink-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBmw1lAQj7yU9bkkHEzMjlHQk5ppinEixERThvMxEHJwvPbHIahhnY-VMGm8xFnbUkamrjkv-T-plIb1-9w2jNEvv80CYLNhESnFJckl08jK_2bL4vHVB0y7sAsb_lw_uHGT37VU_QKQ6FDs2bXIUFE4TT1neBhXfXcn9WhfIu7sLJIrdhIgEhLPsvm_7KN8AI91cLmlfZvZOqGziBtX0-xydwMTDOJnlG4Gr_KmJrTn1XtbkIGMHrQ"><div class="flex flex-col min-w-0"><div class="flex items-center gap-space-xs"><span class="font-headline-sm text-headline-sm text-primary tracking-tight truncate">KVSR HAPpy LEARN</span><span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-label-sm text-label-sm uppercase tracking-wider flex-shrink-0">HAP-101</span></div><span class="font-body-sm text-body-sm text-on-surface-variant truncate">Upload &amp; Syllabus</span></div></div><div class="flex items-center gap-space-xs flex-shrink-0"><span class="px-space-xs py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm hidden sm:inline-block">I B.Pharm</span><button aria-label="Faculty Profile" class="w-11 h-11 flex items-center justify-center rounded-full p-0.5 hover:bg-surface-container transition-colors"><img alt="Profile" class="w-8 h-8 rounded-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA31W0BltRCPtU-MNL8ikQevWYdzyPA9rb8uLDbP4u8GQ2AbO3LphSKe5DbhtakL1Uoqc0JidVJ4t-bO7VDu5Z79zUedEVyE5jOGx50Y6kZezvF93kcX3dlmqt8U3_9TAvtc-Lpumncmov-X2S9pOH6bJxQiSoVHpHnMHYihG4JLI0sHWyDwBA4bhLr1MMcFpMIvJHuiZg3n6oCFbyFpGeXy9yR40fsL0XdbnwJqD0"></button></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 pb-20 bg-surface"><div class="flex flex-col w-full">
+<div class="px-gutter pt-space-md pb-space-xl flex flex-col gap-space-lg max-w-lg mx-auto w-full">
+<!-- Context & Faculty Notice Banner -->
+<div class="bg-surface-container-low rounded-xl p-space-md shadow-sm relative overflow-hidden">
+<div class="absolute -right-6 -bottom-6 w-28 h-28 bg-secondary/5 rounded-full blur-2xl pointer-events-none"></div>
+<div class="flex items-start gap-space-sm">
+<div class="w-10 h-10 rounded-lg bg-primary text-on-primary flex items-center justify-center flex-shrink-0 shadow-sm">
+<span class="material-symbols-outlined text-[20px]">psychology_alt</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-space-xs flex-wrap">
+<span class="font-label-sm text-label-sm text-secondary uppercase tracking-wider font-semibold">Faculty Curriculum Portal</span>
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">PCI Reg 2024</span>
+</div>
+<h1 class="font-headline-sm text-headline-sm text-primary tracking-tight mt-0.5">HAP &amp; Pathophysiology-I</h1>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1 leading-snug">
+            Upload textbook chapters or lecture transcripts to automatically partition modules into standardized 20-min reading topics with paired 10-min clinical quizzes.
+          </p>
+</div>
+</div>
+<!-- Quick Metrics Counter Strip -->
+<div class="grid grid-cols-3 gap-space-xs mt-space-md pt-space-sm bg-surface-container-lowest/80 rounded-lg p-space-sm shadow-sm text-center">
+<div class="flex flex-col items-center justify-center">
+<span class="font-headline-sm text-headline-sm text-primary">02</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Units Parsed</span>
+</div>
+<div class="flex flex-col items-center justify-center">
+<span class="font-headline-sm text-headline-sm text-secondary">07</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">20-Min Reads</span>
+</div>
+<div class="flex flex-col items-center justify-center">
+<span class="font-headline-sm text-headline-sm text-on-tertiary-container">70</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">MCQs Mapped</span>
+</div>
+</div>
+</div>
+<!-- Active Ingestion Dropzone -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[20px]">upload_file</span>
+<span class="font-headline-sm text-headline-sm text-primary">Curriculum Ingestion</span>
+</div>
+<span class="px-space-xs py-0.5 rounded-full bg-surface-container text-on-surface-variant font-label-sm text-label-sm">PDF, DOCX up to 100MB</span>
+</div>
+<div class="bg-surface-container-low/70 rounded-lg p-space-lg flex flex-col items-center text-center cursor-pointer transition-all hover:bg-surface-container-high/40 group relative overflow-hidden" id="drop-zone">
+<input accept=".pdf,.docx" class="hidden" id="file-input" type="file">
+<div class="w-14 h-14 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center mb-space-sm group-hover:scale-105 transition-transform shadow-sm">
+<span class="material-symbols-outlined text-[28px] text-secondary-fixed">cloud_upload</span>
+</div>
+<span class="font-headline-sm text-headline-sm text-primary">Tap to select or drop syllabus unit</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1 max-w-xs">
+          Our AI extracts anatomical nomenclature, correlates histological pathology, and structures cognitive taxonomy tiers.
+        </p>
+<button class="mt-space-md w-full sm:w-auto h-12 px-space-lg rounded-lg bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-space-xs shadow-sm active:scale-[0.99] transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]">add_circle</span>
+          Upload Chapter Material (PDF/DOCX)
+        </button>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant pt-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[16px]">verified</span>
+<span class="font-body-sm text-body-sm">Bloom's Revised Taxonomy matrix enabled</span>
+</div>
+<button class="font-label-sm text-label-sm text-secondary hover:text-on-secondary-container underline">Presets &amp; Rules</button>
+</div>
+</div>
+<!-- Processing In-Flight Card -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm relative overflow-hidden">
+<div class="flex items-start justify-between gap-space-sm mb-space-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container text-secondary flex items-center justify-center flex-shrink-0 animate-pulse">
+<span class="material-symbols-outlined text-[22px]">model_training</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm text-on-tertiary-container uppercase tracking-wider font-semibold">Processing Pipeline</span>
+<span class="px-1.5 py-0.2 rounded bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-sm">85% Complete</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-primary truncate mt-0.5">Unit 2: Neuromuscular Junction &amp; Myasthenia Gravis</h2>
+</div>
+</div>
+<button aria-label="Cancel processing" class="text-on-surface-variant hover:text-error p-1 rounded transition-colors">
+<span class="material-symbols-outlined text-[18px]">cancel</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1.5 mb-space-sm">
+<span class="inline-block w-2 h-2 rounded-full bg-secondary animate-ping"></span>
+        Analyzing text density &amp; generating cognitive assessment matrix...
+      </p>
+<!-- Smooth Progress Bar -->
+<div class="w-full h-2 rounded-full bg-surface-container overflow-hidden">
+<div class="h-full bg-secondary rounded-full transition-all duration-700 ease-out" style="width: 85%;"></div>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant mt-space-xs">
+<span class="font-body-sm text-body-sm">Document: <span class="font-semibold text-primary">NMJ_Physio_Unit2.docx</span> (22 pgs)</span>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">~15 sec remaining</span>
+</div>
+</div>
+<!-- Active Parsed Chapter Breakdown -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-md">
+<!-- Chapter Header Meta -->
+<div class="flex items-start justify-between gap-space-sm pb-space-sm border-b-0">
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-space-xs flex-wrap">
+<span class="px-space-xs py-0.5 rounded bg-surface-container text-primary font-label-sm text-label-sm uppercase font-semibold">Unit 1 Complete</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">48 Pages Analyzed</span>
+</div>
+<h2 class="font-headline-md text-headline-md text-primary mt-1 tracking-tight">Cellular Injury, Adaptation &amp; Cellular Death</h2>
+<span class="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1 mt-0.5">
+<span class="material-symbols-outlined text-[14px]">description</span>
+            Cellular_Patho_Ch1.pdf • Partitioned into 4 clinical micro-modules
+          </span>
+</div>
+<div class="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center text-secondary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">auto_stories</span>
+</div>
+</div>
+<!-- Auto-Generated Micro-Topics Preview List -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Auto-Generated Micro-Topics</span>
+<span class="font-label-sm text-label-sm text-secondary">4 Quizzes Generated</span>
+</div>
+<!-- Topic Card 1 -->
+<div class="bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-xs hover:bg-surface-container transition-colors">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-5 h-5 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-label-sm text-label-sm flex-shrink-0">01</span>
+<h3 class="font-headline-sm text-headline-sm text-primary">Cellular Swelling &amp; Fatty Changes</h3>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">
+            Pathogenesis of hydropic degeneration, ATP depletion, and lipid accumulation in hepatocyte cytoplasm.
+          </p>
+<div class="flex items-center gap-space-xs flex-wrap mt-space-xs pt-space-xs">
+<!-- Time Indicator -->
+<div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container-lowest text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+              20 mins read
+            </div>
+<!-- Quiz Indicator -->
+<div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container-lowest text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-secondary">quiz</span>
+              10 Qs generated
+            </div>
+<!-- Bloom Badge -->
+<div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[12px]">network_node</span>
+              Bloom: Remember &amp; Understand
+            </div>
+</div>
+</div>
+<!-- Topic Card 2 -->
+<div class="bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-xs hover:bg-surface-container transition-colors">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-5 h-5 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-label-sm text-label-sm flex-shrink-0">02</span>
+<h3 class="font-headline-sm text-headline-sm text-primary">Free Radical Induced Cell Injury &amp; Lipid Peroxidation</h3>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">
+            ROS generation pathways, mitochondrial permeability transition pore, and antioxidant enzymatic defense mechanics.
+          </p>
+<div class="flex items-center gap-space-xs flex-wrap mt-space-xs pt-space-xs">
+<div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container-lowest text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+              20 mins read
+            </div>
+<div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container-lowest text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-secondary">quiz</span>
+              10 Qs generated
+            </div>
+<div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-primary-fixed text-on-primary-fixed-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[12px]">science</span>
+              Bloom: Apply &amp; Analyze
+            </div>
+</div>
+</div>
+<!-- Topic Card 3 -->
+<div class="bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-xs hover:bg-surface-container transition-colors">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="w-5 h-5 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center font-label-sm text-label-sm flex-shrink-0">03</span>
+<h3 class="font-headline-sm text-headline-sm text-primary">Morphology of Reversible vs Irreversible Injury</h3>
+</div>
+<button class="text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">
+            Pyknosis, karyorrhexis, karyolysis, and distinct histological hallmarks comparing necrosis with programmed apoptosis.
+          </p>
+<div class="flex items-center gap-space-xs flex-wrap mt-space-xs pt-space-xs">
+<div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container-lowest text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+              20 mins read
+            </div>
+<div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container-lowest text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-secondary">quiz</span>
+              10 Qs generated
+            </div>
+<div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container-highest text-on-surface font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[12px]">schema</span>
+              Bloom: Evaluate
+            </div>
+</div>
+</div>
+</div>
+<!-- Action Panel for Parsed Chapter -->
+<div class="pt-space-xs flex flex-col gap-space-xs">
+<button class="w-full h-12 rounded-lg bg-primary hover:bg-primary-container text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-space-xs shadow-sm transition-all active:scale-[0.99]" id="publish-btn">
+<span class="material-symbols-outlined text-[18px]">send</span>
+          Publish to Student App
+        </button>
+<button class="w-full h-12 rounded-lg bg-surface-container-lowest hover:bg-surface-container text-secondary font-label-lg text-label-lg flex items-center justify-center gap-space-xs transition-colors">
+<span class="material-symbols-outlined text-[18px]">tune</span>
+          Edit Cognitive Distribution (Bloom’s)
+        </button>
+</div>
+</div>
+<!-- Curricular Integration Footnote / Audit Pill -->
+<div class="flex items-center justify-center gap-space-xs py-space-xs text-on-surface-variant text-center">
+<span class="material-symbols-outlined text-[16px] text-secondary">verified_user</span>
+<span class="font-label-sm text-label-sm">Aligned with Pharmacy Council of India (PCI) B.Pharm 2024 Syllabus</span>
+</div>
+</div>
+</div>
+<script>
+  (function() {
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const publishBtn = document.getElementById('publish-btn');
+
+    if (dropZone && fileInput) {
+      dropZone.addEventListener('click', () => {
+        fileInput.click();
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          const fileName = e.target.files[0].name;
+          const label = dropZone.querySelector('.font-headline-sm');
+          if (label) {
+            label.textContent = 'Selected: ' + fileName;
+          }
+        }
+      });
+
+      ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.add('bg-surface-container-high');
+        }, false);
+      });
+
+      ['dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dropZone.classList.remove('bg-surface-container-high');
+        }, false);
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        if (files && files.length > 0) {
+          const fileName = files[0].name;
+          const label = dropZone.querySelector('.font-headline-sm');
+          if (label) {
+            label.textContent = 'Ingesting: ' + fileName;
+          }
+        }
+      });
+    }
+
+    if (publishBtn) {
+      publishBtn.addEventListener('click', () => {
+        const originalText = publishBtn.innerHTML;
+        publishBtn.innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">refresh</span> Publishing Unit 1 Modules...';
+        publishBtn.disabled = true;
+        setTimeout(() => {
+          publishBtn.innerHTML = '<span class="material-symbols-outlined text-[18px]">check_circle</span> Published to Student Stream';
+          publishBtn.classList.remove('bg-primary');
+          publishBtn.classList.add('bg-secondary');
+          setTimeout(() => {
+            publishBtn.innerHTML = originalText;
+            publishBtn.classList.remove('bg-secondary');
+            publishBtn.classList.add('bg-primary');
+            publishBtn.disabled = false;
+          }, 2400);
+        }, 1200);
+      });
+    }
+  })();
+</script></main><nav class="fixed bottom-0 inset-x-0 z-50 pb-safe bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_-1px_8px_rgba(0,0,0,0.04)]" data-active-classes="text-secondary font-semibold"><div class="grid grid-cols-4 items-center h-16 px-space-xs max-w-lg mx-auto"><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="upload-syllabus" href="#"><span class="material-symbols-outlined text-[22px]">menu_book</span><span class="font-label-sm text-label-sm truncate w-full">Upload &amp; Syllabus</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="study-topics" href="#"><span class="material-symbols-outlined text-[22px]">local_pharmacy</span><span class="font-label-sm text-label-sm truncate w-full">Study &amp; Topics</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="10-min-quiz" href="#"><span class="material-symbols-outlined text-[22px]">timer</span><span class="font-label-sm text-label-sm truncate w-full">10-Min Quiz</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="analytics-bloom" href="#"><span class="material-symbols-outlined text-[22px]">insights</span><span class="font-label-sm text-label-sm truncate w-full">Analytics &amp; Bloom</span></a></div></nav>
+
+</body></html>
+
+<!-- 10-Minute Quiz Assessment -->
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_tab" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Sans+3:wght@400;600&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-fixed-dim": "#6bd8cb", "surface-bright": "#f8f9ff", "on-secondary-container": "#006f66", "on-primary-fixed-variant": "#244c56", "tertiary": "#301b00", "on-error": "#ffffff", "surface-container-high": "#dce9ff", "surface-container-highest": "#d3e4fe", "inverse-on-surface": "#eaf1ff", "on-error-container": "#93000a", "on-background": "#0b1c30", "on-tertiary": "#ffffff", "background": "#f8f9ff", "surface-container": "#e5eeff", "on-primary-container": "#7ca4ae", "primary-fixed-dim": "#a5cdd8", "on-primary-fixed": "#001f26", "surface-variant": "#d3e4fe", "error-container": "#ffdad6", "on-secondary-fixed-variant": "#005049", "surface-container-low": "#eff4ff", "on-primary": "#ffffff", "surface": "#f8f9ff", "inverse-primary": "#a5cdd8", "on-tertiary-container": "#db8c00", "on-tertiary-fixed": "#2a1700", "outline": "#71787a", "tertiary-container": "#4d2e00", "inverse-surface": "#213145", "secondary-container": "#86f2e4", "primary-container": "#0e3a43", "surface-tint": "#3d646e", "secondary": "#006a61", "outline-variant": "#c1c8ca", "surface-container-lowest": "#ffffff", "error": "#ba1a1a", "on-secondary-fixed": "#00201d", "on-secondary": "#ffffff", "on-surface": "#0b1c30", "on-tertiary-fixed-variant": "#653e00", "primary": "#00242b", "surface-dim": "#cbdbf5", "tertiary-fixed-dim": "#ffb95f", "on-surface-variant": "#41484a", "primary-fixed": "#c0e9f5", "secondary-fixed": "#89f5e7", "tertiary-fixed": "#ffddb8" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "gutter": "1rem", "space-xl": "2rem", "gutter-sm": "0.75rem", "space-sm": "0.5rem", "margin": "1rem", "space-xs": "0.25rem", "margin-sm": "0.75rem", "space-md": "1rem", "space-lg": "1.5rem" }, "fontFamily": { "headline-md": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "body-lg": ["\"Source Sans 3\""], "body-sm": ["\"Source Sans 3\""], "label-sm": ["Plus Jakarta Sans"], "headline-lg-mobile": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "body-md": ["\"Source Sans 3\""], "headline-lg": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"] }, "fontSize": { "headline-md": ["20px", {"lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600"}], "headline-sm": ["17px", {"lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600"}], "body-lg": ["16px", {"lineHeight": "26px", "letterSpacing": "0em", "fontWeight": "400"}], "body-sm": ["12px", {"lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400"}], "label-sm": ["10px", {"lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700"}], "headline-lg-mobile": ["24px", {"lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "label-md": ["11px", {"lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600"}], "body-md": ["14px", {"lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400"}], "headline-lg": ["30px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "label-lg": ["13px", {"lineHeight": "18px", "letterSpacing": "0.02em", "fontWeight": "600"}] } } } }</script></head><body class="bg-surface font-body-md text-on-surface antialiased flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe"><div class="h-16 px-gutter flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="KVSR HAPpy LEARN Logo" class="h-8 w-auto object-contain flex-shrink-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCGuKljV9Aw9xyL0AUS7AXqEh3-CYBjXHhUWPi3XNqCGUHqp5r_6_0gGyKUYVjiuPx5ZEVsbL2S-YYcnYHO_Idc1Q_OZ1_Wo4ANIAk29Nuuh2-JiMvJCj6FLCC9SdnerpXD_4nbJCidA7wXndrJe0cW12O7qR4-dI2XwHFUYSz4pJBB6DUiE3gC9nL5NYb2te4HgPj8jAv4W2HkYtjth3zGXn5VUKLDhakuEGE7Z6JrobKTF4S8XJUr"><div class="flex flex-col min-w-0"><div class="flex items-center gap-space-xs"><span class="font-headline-sm text-headline-sm text-primary tracking-tight truncate">KVSR HAPpy LEARN</span><span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-label-sm text-label-sm uppercase tracking-wider flex-shrink-0">HAP-101</span></div><span class="font-body-sm text-body-sm text-on-surface-variant truncate">10 Min Quiz</span></div></div><div class="flex items-center gap-space-xs flex-shrink-0"><span class="px-space-xs py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm hidden sm:inline-block">I B.Pharm</span><button aria-label="Faculty Profile" class="w-11 h-11 flex items-center justify-center rounded-full p-0.5 hover:bg-surface-container transition-colors"><img alt="Profile" class="w-8 h-8 rounded-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA31W0BltRCPtU-MNL8ikQevWYdzyPA9rb8uLDbP4u8GQ2AbO3LphSKe5DbhtakL1Uoqc0JidVJ4t-bO7VDu5Z79zUedEVyE5jOGx50Y6kZezvF93kcX3dlmqt8U3_9TAvtc-Lpumncmov-X2S9pOH6bJxQiSoVHpHnMHYihG4JLI0sHWyDwBA4bhLr1MMcFpMIvJHuiZg3n6oCFbyFpGeXy9yR40fsL0XdbnwJqD0"></button></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 pb-20 bg-surface"><div class="flex flex-col w-full px-gutter pb-space-xl gap-space-md">
+<!-- Assessment Context & Progress Bar -->
+<section class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-sm mt-space-xs">
+<div class="flex items-center justify-between gap-space-xs">
+<div class="flex items-center gap-1.5 min-w-0">
+<span class="material-symbols-outlined text-secondary text-[20px] flex-shrink-0">assignment</span>
+<span class="font-label-lg text-label-lg text-primary truncate">Topic 2.1 Quiz: Neuromuscular Transmission &amp; EPP</span>
+</div>
+<span class="px-space-xs py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm uppercase flex-shrink-0">
+        HAP-101
+      </span>
+</div>
+<!-- Countdown Timer & Global Time Bar -->
+<div class="flex items-center justify-between bg-surface-container-low rounded-lg p-space-sm">
+<div class="flex items-center gap-space-xs">
+<div class="relative w-8 h-8 flex items-center justify-center flex-shrink-0">
+<svg class="w-8 h-8 -rotate-90" viewBox="0 0 36 36">
+<path class="text-surface-variant" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" stroke-width="3.5"></path>
+<path class="text-secondary transition-all duration-1000" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" id="timer-ring" stroke="currentColor" stroke-dasharray="100, 100" stroke-dashoffset="35.333333333333336" stroke-linecap="round" stroke-width="3.5"></path>
+</svg>
+<span class="material-symbols-outlined absolute text-[14px] text-secondary">hourglass_top</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm uppercase text-on-surface-variant leading-none">Time Remaining</span>
+<span class="font-headline-sm text-headline-sm text-primary tracking-tight" id="countdown-text">06:28</span>
+</div>
+</div>
+<div class="flex items-center gap-1.5 px-space-xs py-1 rounded bg-surface-container-lowest text-secondary">
+<span class="material-symbols-outlined text-[16px]">speed</span>
+<span class="font-label-sm text-label-sm">Standard Pace</span>
+</div>
+</div>
+<!-- Question Matrix Dots Navigator -->
+<div class="flex flex-col gap-1.5 pt-1">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant">Question 4 of 10</span>
+<span class="font-label-sm text-label-sm text-secondary font-bold">30% Completed</span>
+</div>
+<div class="grid grid-cols-10 gap-1.5 w-full">
+<!-- Q1 Complete -->
+<button aria-label="Go to question 1" class="h-2 rounded-full bg-secondary transition-all" title="Q1 - Answered" type="button"></button>
+<!-- Q2 Complete -->
+<button aria-label="Go to question 2" class="h-2 rounded-full bg-secondary transition-all" title="Q2 - Answered" type="button"></button>
+<!-- Q3 Complete -->
+<button aria-label="Go to question 3" class="h-2 rounded-full bg-secondary transition-all" title="Q3 - Answered" type="button"></button>
+<!-- Q4 Active -->
+<button aria-label="Current question 4" class="h-2 rounded-full bg-primary-container relative flex items-center justify-center" title="Q4 - Active" type="button">
+<span class="absolute -top-1 w-2.5 h-2.5 rounded-full bg-primary ring-2 ring-surface-container-lowest"></span>
+</button>
+<!-- Q5-10 Pending -->
+<button aria-label="Go to question 5" class="h-2 rounded-full bg-surface-container-high transition-all" title="Q5 - Pending" type="button"></button>
+<button aria-label="Go to question 6" class="h-2 rounded-full bg-surface-container-high transition-all" title="Q6 - Pending" type="button"></button>
+<button aria-label="Go to question 7" class="h-2 rounded-full bg-surface-container-high transition-all" title="Q7 - Pending" type="button"></button>
+<button aria-label="Go to question 8" class="h-2 rounded-full bg-surface-container-high transition-all" title="Q8 - Pending" type="button"></button>
+<button aria-label="Go to question 9" class="h-2 rounded-full bg-surface-container-high transition-all" title="Q9 - Pending" type="button"></button>
+<button aria-label="Go to question 10" class="h-2 rounded-full bg-surface-container-high transition-all" title="Q10 - Pending" type="button"></button>
+</div>
+</div>
+</section>
+<!-- Bloom's Taxonomy & Clinical Tagging -->
+<section class="flex flex-wrap items-center gap-space-xs">
+<div class="flex items-center gap-1.5 px-space-sm py-1 rounded bg-surface-container text-on-surface">
+<span class="material-symbols-outlined text-[15px] text-secondary">psychology</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider">Bloom Level: Apply &amp; Analyze (L4)</span>
+</div>
+<div class="flex items-center gap-1 px-space-xs py-1 rounded bg-secondary-container/40 text-on-secondary-container">
+<span class="material-symbols-outlined text-[14px]">local_hospital</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider">Clinical Case Vignette</span>
+</div>
+<div class="flex items-center gap-1 px-space-xs py-1 rounded bg-surface-container-high text-on-surface-variant ml-auto">
+<span class="font-label-sm text-label-sm">+2.0 Marks</span>
+</div>
+</section>
+<!-- Clinical Vignette Question Card -->
+<article class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col gap-space-md">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between text-on-surface-variant font-label-md text-label-md">
+<span>Stem Vignette</span>
+<span class="flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+          Neurology / Synaptic Junction
+        </span>
+</div>
+<p class="font-body-lg text-body-lg text-on-surface leading-relaxed">
+        A 24-year-old female presents with fluctuating ptosis, diplopia, and progressive muscle fatigue that worsens towards evening. A Tensilon (edrophonium) test yields rapid transient improvement. Which pathophysiological mechanism underlies this condition at the neuromuscular junction?
+      </p>
+</div>
+<!-- Clinical Pathway Visual Anchor -->
+<div class="relative w-full h-28 rounded-lg overflow-hidden bg-surface-container-low flex items-center justify-between p-space-sm">
+<div class="flex flex-col justify-center z-10 max-w-[65%]">
+<span class="font-label-sm text-label-sm uppercase text-secondary font-bold">Diagnostic Reference</span>
+<span class="font-headline-sm text-headline-sm text-primary">NMJ Synaptic Cleft</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">Antigenic attack on post-synaptic folding</p>
+</div>
+<img class="w-24 h-24 object-cover rounded-lg shadow-sm" data-alt="A clean, medical scientific 3D rendering of a human neuromuscular junction motor endplate with acetylcholine receptors along synaptic cleft folds, clinical cyan and deep navy lighting, high magnification, textbook quality" src="https://lh3.googleusercontent.com/aida-public/AB6AXuClJnLGEYhit42_ivnA28cYPU57ODqvh653qaXNrCf9w3rbnx2hq5GLpsxnuL4kPp0ixwCbGtg-PZi7iFfBwWLCuKca9RYEEMUcKEjmMPtInFvN_TmPnaKIbPCNX5QVbrlixON41zMJRFr4Cb0D38ZLyLHgOBdc0Qq_iYnqyuGT0aBz6Om4MY_sEOz4JyrT1Kw8oAZF-qCBe9z3QiFdzIuWCr3h2hw4yo20k5YLjvc">
+</div>
+<!-- Multiple Choice Options -->
+<fieldset class="flex flex-col gap-space-sm" id="mcq-options">
+<legend class="sr-only">Diagnostic Mechanism Options</legend>
+<!-- Option A -->
+<label class="option-card flex items-start gap-space-sm p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-all cursor-pointer">
+<input class="sr-only" name="nmj-question" type="radio" value="A">
+<div class="radio-indicator w-5 h-5 rounded-full bg-surface-container-highest flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant font-bold">A</span>
+</div>
+<div class="flex flex-col flex-1 min-w-0">
+<span class="font-body-md text-body-md text-on-surface">Degeneration of lower motor neurons in the spinal anterior horn</span>
+</div>
+</label>
+<!-- Option B (Selected Highlighted State) -->
+<label class="option-card active-card flex items-start gap-space-sm p-space-sm rounded-lg bg-secondary-container/20 shadow-sm transition-all cursor-pointer">
+<input checked="" class="sr-only" name="nmj-question" type="radio" value="B">
+<div class="radio-indicator w-5 h-5 rounded-full bg-secondary text-on-secondary flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[14px]">check</span>
+</div>
+<div class="flex flex-col flex-1 min-w-0">
+<span class="font-body-md text-body-md text-primary font-semibold">Autoantibody-mediated blockade and degradation of nicotinic acetylcholine receptors (nAChR)</span>
+<span class="font-label-sm text-label-sm text-on-secondary-container mt-0.5">Myasthenia gravis classic anti-nAChR IgG mechanism</span>
+</div>
+</label>
+<!-- Option C -->
+<label class="option-card flex items-start gap-space-sm p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-all cursor-pointer">
+<input class="sr-only" name="nmj-question" type="radio" value="C">
+<div class="radio-indicator w-5 h-5 rounded-full bg-surface-container-highest flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant font-bold">C</span>
+</div>
+<div class="flex flex-col flex-1 min-w-0">
+<span class="font-body-md text-body-md text-on-surface">Impaired calcium influx via voltage-gated calcium channels at the presynaptic terminal</span>
+</div>
+</label>
+<!-- Option D -->
+<label class="option-card flex items-start gap-space-sm p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-all cursor-pointer">
+<input class="sr-only" name="nmj-question" type="radio" value="D">
+<div class="radio-indicator w-5 h-5 rounded-full bg-surface-container-highest flex items-center justify-center flex-shrink-0 mt-0.5">
+<span class="font-label-sm text-label-sm text-on-surface-variant font-bold">D</span>
+</div>
+<div class="flex flex-col flex-1 min-w-0">
+<span class="font-body-md text-body-md text-on-surface">Deficiency of acetylcholinesterase in the synaptic cleft</span>
+</div>
+</label>
+</fieldset>
+<!-- Metacognitive Confidence Meter -->
+<div class="pt-space-xs flex flex-col gap-1.5">
+<div class="flex items-center justify-between">
+<span class="font-label-md text-label-md text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px] text-secondary">verified</span>
+          Diagnostic Confidence Level
+        </span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Pharmacy Pedagogy</span>
+</div>
+<div class="grid grid-cols-3 gap-space-xs" id="confidence-group">
+<button class="conf-btn py-1.5 px-2 rounded-lg bg-surface-container-low text-on-surface-variant font-label-md text-label-md text-center hover:bg-surface-container transition-colors flex items-center justify-center gap-1" data-level="guess" type="button">
+<span>🤔</span>
+<span>Guess</span>
+</button>
+<button class="conf-btn py-1.5 px-2 rounded-lg bg-surface-container-low text-on-surface-variant font-label-md text-label-md text-center hover:bg-surface-container transition-colors flex items-center justify-center gap-1" data-level="moderate" type="button">
+<span>⚖️</span>
+<span>Moderate</span>
+</button>
+<button class="conf-btn active-conf py-1.5 px-2 rounded-lg bg-secondary-container text-on-secondary-container font-label-md text-label-md font-bold text-center transition-colors flex items-center justify-center gap-1" data-level="high" type="button">
+<span>🎯</span>
+<span>High Sure</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Interactive Action & Navigation Footer Controls -->
+<section class="flex flex-col gap-space-sm pt-space-xs">
+<div class="flex items-center gap-space-sm">
+<!-- Previous Question Button -->
+<button class="h-12 px-space-md rounded-lg bg-surface-container-low text-primary font-label-lg text-label-lg flex items-center justify-center gap-1 hover:bg-surface-container transition-colors flex-shrink-0" type="button">
+<span class="material-symbols-outlined text-[18px]">chevron_left</span>
+<span class="hidden sm:inline">Prev</span>
+</button>
+<!-- Flag for Review -->
+<button class="h-12 px-space-md rounded-lg bg-surface-container text-on-surface-variant font-label-lg text-label-lg flex items-center justify-center gap-1.5 hover:bg-surface-container-high transition-colors flex-shrink-0" id="flag-btn" type="button">
+<span class="material-symbols-outlined text-[18px]">flag</span>
+<span class="hidden sm:inline">Review</span>
+</button>
+<!-- Save & Next Primary CTA -->
+<button class="flex-1 h-12 rounded-lg bg-primary-container hover:bg-primary text-on-primary font-label-lg text-label-lg flex items-center justify-center gap-2 shadow-sm transition-all" type="button">
+<span>Save &amp; Next (4/10)</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+<!-- Quick Question Palette Helper -->
+<div class="flex items-center justify-between text-on-surface-variant px-space-xs">
+<span class="font-label-sm text-label-sm flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+        Green: 3 Answered
+      </span>
+<span class="font-label-sm text-label-sm flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+        Cyan: 1 Active
+      </span>
+<span class="font-label-sm text-label-sm flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-surface-variant"></span>
+        Gray: 6 Remaining
+      </span>
+</div>
+</section>
+</div>
+<script>
+  (function () {
+    // Confidence Meter Selector
+    const confButtons = document.querySelectorAll('#confidence-group .conf-btn');
+    confButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        confButtons.forEach(b => {
+          b.className = 'conf-btn py-1.5 px-2 rounded-lg bg-surface-container-low text-on-surface-variant font-label-md text-label-md text-center hover:bg-surface-container transition-colors flex items-center justify-center gap-1';
+        });
+        btn.className = 'conf-btn active-conf py-1.5 px-2 rounded-lg bg-secondary-container text-on-secondary-container font-label-md text-label-md font-bold text-center transition-colors flex items-center justify-center gap-1';
+      });
+    });
+
+    // MCQ Selection Interaction
+    const optionCards = document.querySelectorAll('#mcq-options .option-card');
+    optionCards.forEach(card => {
+      card.addEventListener('click', () => {
+        optionCards.forEach(c => {
+          c.className = 'option-card flex items-start gap-space-sm p-space-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-all cursor-pointer';
+          const indicator = c.querySelector('.radio-indicator');
+          const letter = c.querySelector('input').value;
+          indicator.className = 'radio-indicator w-5 h-5 rounded-full bg-surface-container-highest flex items-center justify-center flex-shrink-0 mt-0.5';
+          indicator.innerHTML = `<span class="font-label-sm text-label-sm text-on-surface-variant font-bold">${letter}</span>`;
+          const textSpan = c.querySelector('.flex-1 > span');
+          if (textSpan) {
+            textSpan.className = 'font-body-md text-body-md text-on-surface';
+          }
+        });
+
+        // Activate clicked
+        card.className = 'option-card active-card flex items-start gap-space-sm p-space-sm rounded-lg bg-secondary-container/20 shadow-sm transition-all cursor-pointer';
+        const activeIndicator = card.querySelector('.radio-indicator');
+        activeIndicator.className = 'radio-indicator w-5 h-5 rounded-full bg-secondary text-on-secondary flex items-center justify-center flex-shrink-0 mt-0.5';
+        activeIndicator.innerHTML = '<span class="material-symbols-outlined text-[14px]">check</span>';
+        const activeTextSpan = card.querySelector('.flex-1 > span');
+        if (activeTextSpan) {
+          activeTextSpan.className = 'font-body-md text-body-md text-primary font-semibold';
+        }
+      });
+    });
+
+    // Toggle Flag state
+    const flagBtn = document.getElementById('flag-btn');
+    if (flagBtn) {
+      flagBtn.addEventListener('click', () => {
+        flagBtn.classList.toggle('text-error');
+        flagBtn.classList.toggle('bg-error-container/30');
+      });
+    }
+
+    // Active real-time countdown simulation
+    let totalSeconds = 465; // 07:45
+    const countdownEl = document.getElementById('countdown-text');
+    const timerRing = document.getElementById('timer-ring');
+    const totalDuration = 600; // 10 minutes
+
+    setInterval(() => {
+      if (totalSeconds > 0) {
+        totalSeconds--;
+        const mins = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+        const secs = String(totalSeconds % 60).padStart(2, '0');
+        if (countdownEl) {
+          countdownEl.textContent = `${mins}:${secs}`;
+        }
+        if (timerRing) {
+          const offset = ((totalDuration - totalSeconds) / totalDuration) * 100;
+          timerRing.setAttribute('stroke-dashoffset', offset);
+        }
+      }
+    }, 1000);
+  })();
+</script></main><nav class="fixed bottom-0 inset-x-0 z-50 pb-safe bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_-1px_8px_rgba(0,0,0,0.04)]" data-active-classes="text-secondary font-semibold"><div class="grid grid-cols-4 items-center h-16 px-space-xs max-w-lg mx-auto"><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="upload-syllabus" href="#"><span class="material-symbols-outlined text-[22px]">menu_book</span><span class="font-label-sm text-label-sm truncate w-full">Upload &amp; Syllabus</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="study-topics" href="#"><span class="material-symbols-outlined text-[22px]">local_pharmacy</span><span class="font-label-sm text-label-sm truncate w-full">Study &amp; Topics</span></a><a aria-current="page" class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] transition-colors px-1 text-secondary font-semibold" data-path="10-min-quiz" href="#"><span class="material-symbols-outlined text-[22px]">timer</span><span class="font-label-sm text-label-sm truncate w-full">10-Min Quiz</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="analytics-bloom" href="#"><span class="material-symbols-outlined text-[22px]">insights</span><span class="font-label-sm text-label-sm truncate w-full">Analytics &amp; Bloom</span></a></div></nav>
+
+</body></html>
+
+<!-- Student Standing & Bloom's Taxonomy Analytics -->
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_tab" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Sans+3:wght@400;600&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-fixed-dim": "#6bd8cb", "surface-bright": "#f8f9ff", "on-secondary-container": "#006f66", "on-primary-fixed-variant": "#244c56", "tertiary": "#301b00", "on-error": "#ffffff", "surface-container-high": "#dce9ff", "surface-container-highest": "#d3e4fe", "inverse-on-surface": "#eaf1ff", "on-error-container": "#93000a", "on-background": "#0b1c30", "on-tertiary": "#ffffff", "background": "#f8f9ff", "surface-container": "#e5eeff", "on-primary-container": "#7ca4ae", "primary-fixed-dim": "#a5cdd8", "on-primary-fixed": "#001f26", "surface-variant": "#d3e4fe", "error-container": "#ffdad6", "on-secondary-fixed-variant": "#005049", "surface-container-low": "#eff4ff", "on-primary": "#ffffff", "surface": "#f8f9ff", "inverse-primary": "#a5cdd8", "on-tertiary-container": "#db8c00", "on-tertiary-fixed": "#2a1700", "outline": "#71787a", "tertiary-container": "#4d2e00", "inverse-surface": "#213145", "secondary-container": "#86f2e4", "primary-container": "#0e3a43", "surface-tint": "#3d646e", "secondary": "#006a61", "outline-variant": "#c1c8ca", "surface-container-lowest": "#ffffff", "error": "#ba1a1a", "on-secondary-fixed": "#00201d", "on-secondary": "#ffffff", "on-surface": "#0b1c30", "on-tertiary-fixed-variant": "#653e00", "primary": "#00242b", "surface-dim": "#cbdbf5", "tertiary-fixed-dim": "#ffb95f", "on-surface-variant": "#41484a", "primary-fixed": "#c0e9f5", "secondary-fixed": "#89f5e7", "tertiary-fixed": "#ffddb8" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "gutter": "1rem", "space-xl": "2rem", "gutter-sm": "0.75rem", "space-sm": "0.5rem", "margin": "1rem", "space-xs": "0.25rem", "margin-sm": "0.75rem", "space-md": "1rem", "space-lg": "1.5rem" }, "fontFamily": { "headline-md": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "body-lg": ["\"Source Sans 3\""], "body-sm": ["\"Source Sans 3\""], "label-sm": ["Plus Jakarta Sans"], "headline-lg-mobile": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "body-md": ["\"Source Sans 3\""], "headline-lg": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"] }, "fontSize": { "headline-md": ["20px", {"lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600"}], "headline-sm": ["17px", {"lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600"}], "body-lg": ["16px", {"lineHeight": "26px", "letterSpacing": "0em", "fontWeight": "400"}], "body-sm": ["12px", {"lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400"}], "label-sm": ["10px", {"lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700"}], "headline-lg-mobile": ["24px", {"lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "label-md": ["11px", {"lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600"}], "body-md": ["14px", {"lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400"}], "headline-lg": ["30px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "label-lg": ["13px", {"lineHeight": "18px", "letterSpacing": "0.02em", "fontWeight": "600"}] } } } }</script></head><body class="bg-surface font-body-md text-on-surface antialiased flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe"><div class="h-16 px-gutter flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="KVSR HAPpy LEARN Logo" class="h-8 w-auto object-contain flex-shrink-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCJvewOr-j4OEUsZo6WxzCCGevP49YbrKrUqW-S7--1MsGMqrW3s3S4ZbNq4mQsQ0e8Au0wi7E5HHuw1EJn5JshQIsoYtqpDn5KzR3VCTClOCHJh63TglHOGiBoPZ_ltilBk0tNtYCTI9c3vBMxtfJeccxz42zyv_BJSIM1jggi2vO_y8i3yRV-4vt8M8GUHnzH39v4PCO9nfXntb1Vgl9dc4m_x5b118xsEyAQo_JvomCwlo4A0y1L"><div class="flex flex-col min-w-0"><div class="flex items-center gap-space-xs"><span class="font-headline-sm text-headline-sm text-primary tracking-tight truncate">KVSR HAPpy LEARN</span><span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-label-sm text-label-sm uppercase tracking-wider flex-shrink-0">HAP-101</span></div><span class="font-body-sm text-body-sm text-on-surface-variant truncate">Analytics &amp; Bloom</span></div></div><div class="flex items-center gap-space-xs flex-shrink-0"><span class="px-space-xs py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm hidden sm:inline-block">I B.Pharm</span><button aria-label="Faculty Profile" class="w-11 h-11 flex items-center justify-center rounded-full p-0.5 hover:bg-surface-container transition-colors"><img alt="Profile" class="w-8 h-8 rounded-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA31W0BltRCPtU-MNL8ikQevWYdzyPA9rb8uLDbP4u8GQ2AbO3LphSKe5DbhtakL1Uoqc0JidVJ4t-bO7VDu5Z79zUedEVyE5jOGx50Y6kZezvF93kcX3dlmqt8U3_9TAvtc-Lpumncmov-X2S9pOH6bJxQiSoVHpHnMHYihG4JLI0sHWyDwBA4bhLr1MMcFpMIvJHuiZg3n6oCFbyFpGeXy9yR40fsL0XdbnwJqD0"></button></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 pb-20 bg-surface"><div class="flex flex-col w-full px-gutter py-space-md gap-space-lg">
+<!-- Interactive Dual Role Toggle Header -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[20px]" style="font-variation-settings: 'FILL' 1;">analytics</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-secondary">Academic Intelligence</span>
+</div>
+<span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse"></span>
+        Term Sessional-I Live
+      </span>
+</div>
+<!-- Segmented Toggle -->
+<div class="p-1 rounded-xl bg-surface-container flex items-center shadow-sm relative" id="roleToggleContainer">
+<button class="flex-1 py-2 px-3 rounded-lg font-label-lg text-label-lg transition-all duration-200 flex items-center justify-center gap-1.5 bg-surface-container-lowest text-primary shadow-sm font-semibold" id="toggleStudentBtn" onclick="switchView('student')">
+<span class="material-symbols-outlined text-[18px]">person</span>
+<span>My Standing</span>
+</button>
+<button class="flex-1 py-2 px-3 rounded-lg font-label-lg text-label-lg transition-all duration-200 flex items-center justify-center gap-1.5 text-on-surface-variant hover:text-primary" id="toggleStaffBtn" onclick="switchView('staff')">
+<span class="material-symbols-outlined text-[18px]">groups</span>
+<span>Staff / Class View</span>
+</button>
+</div>
+</div>
+<!-- SECTION 1: Individual vs Cohort Standing (Student Focus) -->
+<section class="flex flex-col gap-space-md transition-opacity duration-300" id="studentStandingSection">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-primary flex items-center gap-1.5">
+<span>Syllabus &amp; Cohort Benchmark</span>
+</h2>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Sec A • 64 Students</span>
+</div>
+<!-- Quick Stat Cards -->
+<div class="grid grid-cols-2 gap-space-sm">
+<!-- Coverage Stat with Mini Circular Track -->
+<div class="p-space-md rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between gap-space-sm relative overflow-hidden">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Coverage</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm">24/35 Done</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="font-headline-lg-mobile text-headline-lg-mobile text-primary font-bold">68%</span>
+<span class="font-body-sm text-body-sm text-secondary font-semibold">↑ +14% vs avg</span>
+</div>
+<!-- Progress Bar -->
+<div class="w-full bg-surface-container h-2 rounded-full overflow-hidden">
+<div class="bg-secondary h-full rounded-full transition-all duration-500" style="width: 68%;"></div>
+</div>
+</div>
+<!-- Rank & Percentile -->
+<div class="p-space-md rounded-xl bg-surface-container-lowest shadow-sm flex flex-col justify-between gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Class Rank</span>
+<span class="material-symbols-outlined text-secondary-fixed-dim text-[18px]">military_tech</span>
+</div>
+<div class="flex items-baseline gap-1.5">
+<span class="font-headline-lg-mobile text-headline-lg-mobile text-primary font-bold">#09</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">/ 64</span>
+</div>
+<div class="flex items-center gap-1">
+<span class="px-1.5 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-semibold">Top 15%</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate">Elite Tier</span>
+</div>
+</div>
+</div>
+<!-- Comparative Distribution Bell Card -->
+<div class="p-space-md rounded-xl bg-surface-container-lowest shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div>
+<span class="font-label-lg text-label-lg text-primary block">Cohort Bell Curve Placement</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Human Anatomy &amp; Physiology-I Completion</span>
+</div>
+<div class="flex items-center gap-1 text-secondary">
+<span class="material-symbols-outlined text-[16px]">verified</span>
+<span class="font-label-sm text-label-sm font-semibold">Verified</span>
+</div>
+</div>
+<!-- SVG Distribution Diagram -->
+<div class="relative w-full pt-2">
+<svg class="w-full h-24 overflow-visible" fill="none" viewBox="0 0 320 90" xmlns="http://www.w3.org/2000/svg">
+<!-- Background Grid Guides -->
+<line stroke="#d3e4fe" stroke-dasharray="2 3" stroke-width="1.5" x1="20" x2="300" y1="75" y2="75"></line>
+<!-- Cohort Bell Curve Shape -->
+<path d="M 20 75 Q 80 75, 110 55 T 160 15 T 210 55 Q 240 75, 300 75" fill="none" stroke="#a5cdd8" stroke-linecap="round" stroke-width="2.5"></path>
+<path d="M 20 75 Q 80 75, 110 55 T 160 15 T 210 55 Q 240 75, 300 75 L 300 75 L 20 75 Z" fill="url(#bellGradient)" opacity="0.35"></path>
+<defs>
+<linearGradient gradientUnits="userSpaceOnUse" id="bellGradient" x1="160" x2="160" y1="15" y2="75">
+<stop stop-color="#6bd8cb" stop-opacity="0.8"></stop>
+<stop stop-color="#f8f9ff" stop-opacity="0.0"></stop>
+</linearGradient>
+</defs>
+<!-- Class Average Marker (46%) -> X coordinate ~147 -->
+<line stroke="#71787a" stroke-dasharray="3 3" stroke-width="1.5" x1="147" x2="147" y1="22" y2="75"></line>
+<circle cx="147" cy="24" fill="#71787a" r="3.5"></circle>
+<text fill="#41484a" font-family="'Plus Jakarta Sans'" font-size="9" font-weight="600" text-anchor="middle" x="147" y="14">Class Avg (46%)</text>
+<!-- Student Current Marker (68%) -> X coordinate ~218 -->
+<line stroke="#006a61" stroke-width="2" x1="218" x2="218" y1="58" y2="75"></line>
+<circle cx="218" cy="58" fill="#006a61" r="5"></circle>
+<circle cx="218" cy="58" fill="#ffffff" r="2.5"></circle>
+<text fill="#00242b" font-family="'Plus Jakarta Sans'" font-size="10" font-weight="700" text-anchor="middle" x="218" y="48">You (68%)</text>
+</svg>
+<div class="flex justify-between items-center text-on-surface-variant font-label-sm text-label-sm pt-1">
+<span>0% Basics</span>
+<span>50% Midterm Baseline</span>
+<span>100% Mastery</span>
+</div>
+</div>
+<!-- Time & Diagnostic Precision Card Split -->
+<div class="grid grid-cols-2 gap-space-sm pt-1">
+<div class="p-space-sm rounded-lg bg-surface-container-low flex items-center gap-space-sm">
+<div class="w-9 h-9 rounded-lg bg-surface-container-highest flex items-center justify-center text-primary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">pace</span>
+</div>
+<div class="min-w-0">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase block truncate">Avg Quiz Time</span>
+<span class="font-headline-sm text-headline-sm text-primary font-bold">08m 12s</span>
+</div>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex items-center gap-space-sm">
+<div class="w-9 h-9 rounded-lg bg-surface-container-highest flex items-center justify-center text-secondary flex-shrink-0">
+<span class="material-symbols-outlined text-[20px]">target</span>
+</div>
+<div class="min-w-0">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase block truncate">Accuracy Rate</span>
+<span class="font-headline-sm text-headline-sm text-secondary font-bold">84.5%</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- SECTION 2: Bloom's Taxonomy Cognitive Evaluation Matrix -->
+<section class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-primary">Bloom's Cognitive Matrix</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Evaluated across 14 weekly clinical modules</p>
+</div>
+<button class="px-2.5 py-1 rounded-lg bg-surface-container text-primary font-label-sm text-label-sm hover:bg-surface-container-high transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">info</span>
+        Levels
+      </button>
+</div>
+<!-- Cognitive Bars Grid -->
+<div class="p-space-md rounded-xl bg-surface-container-lowest shadow-sm flex flex-col gap-space-md">
+<!-- Level 1: Remembering -->
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between text-body-md">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-2 h-2 rounded-full bg-secondary flex-shrink-0"></span>
+<span class="font-headline-sm text-body-lg text-primary font-semibold truncate">Remembering</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm hidden xs:inline">Level 1</span>
+</div>
+<div class="flex items-center gap-2 flex-shrink-0">
+<span class="font-headline-sm text-headline-sm text-primary">94%</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">Strong</span>
+</div>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Anatomical Nomenclature &amp; Organelle Definitions</span>
+<!-- Dual Track Bar (Student vs Cohort) -->
+<div class="w-full bg-surface-container h-3 rounded-full relative overflow-hidden flex items-center">
+<div class="bg-primary-fixed-dim h-full absolute left-0 top-0 rounded-full" style="width: 88%;" title="Cohort: 88%"></div>
+<div class="bg-secondary h-full absolute left-0 top-0 rounded-full transition-all duration-700" style="width: 94%;" title="You: 94%"></div>
+</div>
+<div class="flex justify-between font-label-sm text-label-sm text-on-surface-variant">
+<span>Cohort Avg: 88%</span>
+<span class="text-secondary font-semibold">+6% differential</span>
+</div>
+</div>
+<!-- Level 2: Understanding -->
+<div class="flex flex-col gap-1.5 pt-2 border-t-0">
+<div class="flex items-center justify-between text-body-md">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-2 h-2 rounded-full bg-secondary flex-shrink-0"></span>
+<span class="font-headline-sm text-body-lg text-primary font-semibold truncate">Understanding</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm hidden xs:inline">Level 2</span>
+</div>
+<div class="flex items-center gap-2 flex-shrink-0">
+<span class="font-headline-sm text-headline-sm text-primary">86%</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">Proficient</span>
+</div>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Physiological Mechanisms &amp; Homeostatic Control Loops</span>
+<div class="w-full bg-surface-container h-3 rounded-full relative overflow-hidden flex items-center">
+<div class="bg-primary-fixed-dim h-full absolute left-0 top-0 rounded-full" style="width: 72%;"></div>
+<div class="bg-secondary h-full absolute left-0 top-0 rounded-full transition-all duration-700" style="width: 86%;"></div>
+</div>
+<div class="flex justify-between font-label-sm text-label-sm text-on-surface-variant">
+<span>Cohort Avg: 72%</span>
+<span class="text-secondary font-semibold">+14% differential</span>
+</div>
+</div>
+<!-- Level 3: Applying -->
+<div class="flex flex-col gap-1.5 pt-2">
+<div class="flex items-center justify-between text-body-md">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-2 h-2 rounded-full bg-secondary flex-shrink-0"></span>
+<span class="font-headline-sm text-body-lg text-primary font-semibold truncate">Applying</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm hidden xs:inline">Level 3</span>
+</div>
+<div class="flex items-center gap-2 flex-shrink-0">
+<span class="font-headline-sm text-headline-sm text-primary">78%</span>
+<span class="px-1.5 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm">Proficient</span>
+</div>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Drug Receptor Binding &amp; Tissue Signal Transduction</span>
+<div class="w-full bg-surface-container h-3 rounded-full relative overflow-hidden flex items-center">
+<div class="bg-primary-fixed-dim h-full absolute left-0 top-0 rounded-full" style="width: 58%;"></div>
+<div class="bg-secondary h-full absolute left-0 top-0 rounded-full transition-all duration-700" style="width: 78%;"></div>
+</div>
+<div class="flex justify-between font-label-sm text-label-sm text-on-surface-variant">
+<span>Cohort Avg: 58%</span>
+<span class="text-secondary font-semibold">+20% differential</span>
+</div>
+</div>
+<!-- Level 4: Analyzing -->
+<div class="flex flex-col gap-1.5 pt-2">
+<div class="flex items-center justify-between text-body-md">
+<div class="flex items-center gap-2 min-w-0">
+<span class="w-2 h-2 rounded-full bg-error flex-shrink-0"></span>
+<span class="font-headline-sm text-body-lg text-primary font-semibold truncate">Analyzing</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container text-on-surface-variant font-label-sm text-label-sm hidden xs:inline">Level 4</span>
+</div>
+<div class="flex items-center gap-2 flex-shrink-0">
+<span class="font-headline-sm text-headline-sm text-primary">69%</span>
+<span class="px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-label-sm text-label-sm">Attention</span>
+</div>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Pathophysiological Case Localization &amp; Differential Diagnosis</span>
+<div class="w-full bg-surface-container h-3 rounded-full relative overflow-hidden flex items-center">
+<div class="bg-primary-fixed-dim h-full absolute left-0 top-0 rounded-full" style="width: 51%;"></div>
+<div class="bg-on-tertiary-container h-full absolute left-0 top-0 rounded-full transition-all duration-700" style="width: 69%;"></div>
+</div>
+<div class="flex justify-between font-label-sm text-label-sm text-on-surface-variant">
+<span>Cohort Avg: 51%</span>
+<span class="text-on-tertiary-container font-semibold">Priority Focus Area</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Visual Laboratory Context Insight Card -->
+<div class="relative rounded-xl overflow-hidden bg-primary p-space-md text-on-primary shadow-md">
+<div class="absolute -right-12 -bottom-10 opacity-15 pointer-events-none">
+<span class="material-symbols-outlined text-[160px] text-white">microbiology</span>
+</div>
+<div class="relative z-10 flex flex-col gap-space-sm">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary-fixed text-[20px]">neurology</span>
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-secondary-fixed">Prescriptive Action Engine</span>
+</div>
+<p class="font-headline-sm text-headline-sm text-white font-semibold">Focus on Cardiac Action Potentials</p>
+<p class="font-body-sm text-body-sm text-primary-fixed-dim leading-relaxed">
+        Your Phase-0 depolarization quiz queries fell below target. Completing two targeted 5-minute drills will elevate your Bloom's Analyzing metric to &gt;75%.
+      </p>
+<div class="pt-1">
+<button class="px-4 py-2 rounded-lg bg-secondary text-on-secondary font-label-lg text-label-lg font-semibold hover:bg-secondary-fixed transition-colors inline-flex items-center gap-1.5 shadow-sm">
+<span>Launch Targeted Diagnostic Drill</span>
+<span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</div>
+<!-- SECTION 3: Faculty Staff Cohort Roster Snapshot -->
+<section class="flex flex-col gap-space-md" id="facultyRosterSection">
+<div class="flex items-center justify-between">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-primary">Class Sessional Roster</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Section A • HAP-101 Clinical Batch</p>
+</div>
+<!-- Filter Badge -->
+<span class="px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-label-sm text-label-sm font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">warning</span>
+        3 At-Risk
+      </span>
+</div>
+<!-- Filter Pills -->
+<div class="flex items-center gap-space-xs overflow-x-auto pb-1">
+<button class="roster-filter-btn px-3 py-1 rounded-full bg-primary text-on-primary font-label-sm text-label-sm flex-shrink-0 transition-colors" onclick="filterStudents('all', this)">
+        All (64)
+      </button>
+<button class="roster-filter-btn px-3 py-1 rounded-full bg-surface-container text-on-surface-variant hover:text-primary font-label-sm text-label-sm flex-shrink-0 transition-colors flex items-center gap-1" onclick="filterStudents('at-risk', this)">
+<span>At Risk (&lt;40%)</span>
+<span class="w-1.5 h-1.5 rounded-full bg-error"></span>
+</button>
+<button class="roster-filter-btn px-3 py-1 rounded-full bg-surface-container text-on-surface-variant hover:text-primary font-label-sm text-label-sm flex-shrink-0 transition-colors" onclick="filterStudents('proficient', this)">
+        Proficient (48)
+      </button>
+<button class="roster-filter-btn px-3 py-1 rounded-full bg-surface-container text-on-surface-variant hover:text-primary font-label-sm text-label-sm flex-shrink-0 transition-colors" onclick="filterStudents('top', this)">
+        Top Scorers (13)
+      </button>
+</div>
+<!-- Student Cohort Cards -->
+<div class="flex flex-col gap-space-sm" id="studentRosterContainer">
+<!-- Student 1: At Risk -->
+<div class="student-card p-space-md rounded-xl bg-surface-container-lowest shadow-sm flex flex-col gap-space-xs" data-status="at-risk">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-full bg-error-container text-on-error-container flex items-center justify-center font-headline-sm text-headline-sm font-bold flex-shrink-0">
+              RV
+            </div>
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-primary font-semibold truncate">Rahul Verma</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">#104</span>
+</div>
+<span class="font-body-sm text-body-sm text-error font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">flag</span>
+                Flagged for Academic Intervention
+              </span>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded bg-error-container text-on-error-container font-label-sm text-label-sm font-bold flex-shrink-0">
+            22% Complete
+          </span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1 mt-1">
+<div class="flex justify-between items-center font-label-sm text-label-sm">
+<span class="text-on-surface-variant">Analyzing Mastery (Case Studies)</span>
+<span class="text-error font-bold">35% (Critical)</span>
+</div>
+<div class="w-full bg-surface-container h-1.5 rounded-full overflow-hidden">
+<div class="bg-error h-full rounded-full" style="width: 35%;"></div>
+</div>
+</div>
+</div>
+<!-- Student 2: Proficient -->
+<div class="student-card p-space-md rounded-xl bg-surface-container-lowest shadow-sm flex flex-col gap-space-xs" data-status="proficient">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-full bg-surface-container-highest text-primary flex items-center justify-center font-headline-sm text-headline-sm font-bold flex-shrink-0">
+              PI
+            </div>
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-primary font-semibold truncate">Pooja Iyer</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">#118</span>
+</div>
+<span class="font-body-sm text-body-sm text-secondary font-medium">On Schedule • Bloom Proficient</span>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm font-bold flex-shrink-0">
+            76% Complete
+          </span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1 mt-1">
+<div class="flex justify-between items-center font-label-sm text-label-sm">
+<span class="text-on-surface-variant">Analyzing Mastery (Case Studies)</span>
+<span class="text-secondary font-bold">78% (Healthy)</span>
+</div>
+<div class="w-full bg-surface-container h-1.5 rounded-full overflow-hidden">
+<div class="bg-secondary h-full rounded-full" style="width: 78%;"></div>
+</div>
+</div>
+</div>
+<!-- Student 3: Top Scorer -->
+<div class="student-card p-space-md rounded-xl bg-surface-container-lowest shadow-sm flex flex-col gap-space-xs" data-status="top">
+<div class="flex items-start justify-between gap-space-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center font-headline-sm text-headline-sm font-bold flex-shrink-0">
+              SP
+            </div>
+<div class="min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-primary font-semibold truncate">Sneha Patel</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">#142</span>
+</div>
+<span class="font-body-sm text-body-sm text-secondary font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">star</span>
+                Top Scorer • Class Rank #1
+              </span>
+</div>
+</div>
+<span class="px-2 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-bold flex-shrink-0">
+            88% Complete
+          </span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-low flex flex-col gap-1 mt-1">
+<div class="flex justify-between items-center font-label-sm text-label-sm">
+<span class="text-on-surface-variant">Analyzing Mastery (Case Studies)</span>
+<span class="text-secondary font-bold">92% (Exemplary)</span>
+</div>
+<div class="w-full bg-surface-container h-1.5 rounded-full overflow-hidden">
+<div class="bg-secondary h-full rounded-full" style="width: 92%;"></div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Administrative Actions & Compliance Export Footer -->
+<section class="flex flex-col gap-space-sm pt-space-xs pb-space-sm">
+<button class="w-full h-12 rounded-lg bg-primary-container text-white font-label-lg text-label-lg font-semibold flex items-center justify-center gap-2 hover:bg-primary transition-colors shadow-sm active:scale-[0.99]" onclick="triggerExport('sessional')">
+<span class="material-symbols-outlined text-[20px]">picture_as_pdf</span>
+<span>Download Bloom’s Sessional Compliance Report (PDF)</span>
+</button>
+<div class="grid grid-cols-2 gap-space-sm">
+<button class="h-11 rounded-lg bg-surface-container text-primary font-label-lg text-label-lg font-semibold flex items-center justify-center gap-1.5 hover:bg-surface-container-high transition-colors" onclick="triggerExport('gradebook')">
+<span class="material-symbols-outlined text-[18px]">table_view</span>
+<span>Export Gradebook</span>
+</button>
+<button class="h-11 rounded-lg bg-surface-container text-primary font-label-lg text-label-lg font-semibold flex items-center justify-center gap-1.5 hover:bg-surface-container-high transition-colors" onclick="shareAnalytics()">
+<span class="material-symbols-outlined text-[18px]">share</span>
+<span>Share Matrix</span>
+</button>
+</div>
+<!-- Notification Toast placeholder -->
+<div class="fixed bottom-20 left-4 right-4 bg-primary text-white p-3 rounded-lg shadow-xl font-body-sm text-body-sm flex items-center justify-between opacity-0 pointer-events-none transition-all duration-300 transform translate-y-2 z-50" id="actionToast">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary-fixed text-[20px]">task_alt</span>
+<span id="actionToastText">Report queued for generation.</span>
+</div>
+<button class="text-white hover:text-secondary-fixed" onclick="hideToast()">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+</section>
+</div>
+<script>
+  function switchView(mode) {
+    const studentBtn = document.getElementById('toggleStudentBtn');
+    const staffBtn = document.getElementById('toggleStaffBtn');
+    const studentSection = document.getElementById('studentStandingSection');
+
+    if (mode === 'student') {
+      studentBtn.className = "flex-1 py-2 px-3 rounded-lg font-label-lg text-label-lg transition-all duration-200 flex items-center justify-center gap-1.5 bg-surface-container-lowest text-primary shadow-sm font-semibold";
+      staffBtn.className = "flex-1 py-2 px-3 rounded-lg font-label-lg text-label-lg transition-all duration-200 flex items-center justify-center gap-1.5 text-on-surface-variant hover:text-primary";
+      if (studentSection) {
+        studentSection.style.display = 'flex';
+      }
+      showToast("Displaying individual student benchmarks & self diagnostics.");
+    } else {
+      staffBtn.className = "flex-1 py-2 px-3 rounded-lg font-label-lg text-label-lg transition-all duration-200 flex items-center justify-center gap-1.5 bg-surface-container-lowest text-primary shadow-sm font-semibold";
+      studentBtn.className = "flex-1 py-2 px-3 rounded-lg font-label-lg text-label-lg transition-all duration-200 flex items-center justify-center gap-1.5 text-on-surface-variant hover:text-primary";
+      if (studentSection) {
+        studentSection.style.display = 'flex';
+      }
+      showToast("Staff mode: Class-wide Bloom matrices & intervention triggers active.");
+    }
+  }
+
+  function filterStudents(category, btnElement) {
+    // Update button visual states
+    const buttons = document.querySelectorAll('.roster-filter-btn');
+    buttons.forEach(btn => {
+      btn.className = "roster-filter-btn px-3 py-1 rounded-full bg-surface-container text-on-surface-variant hover:text-primary font-label-sm text-label-sm flex-shrink-0 transition-colors";
+    });
+    btnElement.className = "roster-filter-btn px-3 py-1 rounded-full bg-primary text-on-primary font-label-sm text-label-sm flex-shrink-0 transition-colors";
+
+    // Filter cards
+    const cards = document.querySelectorAll('.student-card');
+    cards.forEach(card => {
+      if (category === 'all' || card.getAttribute('data-status') === category) {
+        card.style.display = 'flex';
+      } else {
+        card.style.display = 'none';
+      }
+    });
+  }
+
+  function triggerExport(type) {
+    if (type === 'sessional') {
+      showToast("Generating official Bloom’s Sessional Compliance Report (PDF)...");
+    } else {
+      showToast("Exporting Section A gradebook spreadsheet (CSV/Excel)...");
+    }
+  }
+
+  function shareAnalytics() {
+    showToast("Faculty analytics link copied to clipboard.");
+  }
+
+  let toastTimeout;
+  function showToast(message) {
+    const toast = document.getElementById('actionToast');
+    const toastText = document.getElementById('actionToastText');
+    if (!toast || !toastText) return;
+    toastText.innerText = message;
+    toast.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-2');
+    toast.classList.add('opacity-100', 'translate-y-0');
+
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => {
+      hideToast();
+    }, 3200);
+  }
+
+  function hideToast() {
+    const toast = document.getElementById('actionToast');
+    if (!toast) return;
+    toast.classList.add('opacity-0', 'pointer-events-none', 'translate-y-2');
+    toast.classList.remove('opacity-100', 'translate-y-0');
+  }
+</script></main><nav class="fixed bottom-0 inset-x-0 z-50 pb-safe bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_-1px_8px_rgba(0,0,0,0.04)]" data-active-classes="text-secondary font-semibold"><div class="grid grid-cols-4 items-center h-16 px-space-xs max-w-lg mx-auto"><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="upload-syllabus" href="#"><span class="material-symbols-outlined text-[22px]">menu_book</span><span class="font-label-sm text-label-sm truncate w-full">Upload &amp; Syllabus</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="study-topics" href="#"><span class="material-symbols-outlined text-[22px]">local_pharmacy</span><span class="font-label-sm text-label-sm truncate w-full">Study &amp; Topics</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="10-min-quiz" href="#"><span class="material-symbols-outlined text-[22px]">timer</span><span class="font-label-sm text-label-sm truncate w-full">10-Min Quiz</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="analytics-bloom" href="#"><span class="material-symbols-outlined text-[22px]">insights</span><span class="font-label-sm text-label-sm truncate w-full">Analytics &amp; Bloom</span></a></div></nav>
+
+</body></html>
+
+<!-- 20-Min Bite-Sized Study Catalog -->
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"><meta content="mobile_tab" name="shell-type"><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&amp;family=Source+Sans+3:wght@400;600&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{width:100vw;margin:0;padding:0;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-fixed-dim": "#6bd8cb", "surface-bright": "#f8f9ff", "on-secondary-container": "#006f66", "on-primary-fixed-variant": "#244c56", "tertiary": "#301b00", "on-error": "#ffffff", "surface-container-high": "#dce9ff", "surface-container-highest": "#d3e4fe", "inverse-on-surface": "#eaf1ff", "on-error-container": "#93000a", "on-background": "#0b1c30", "on-tertiary": "#ffffff", "background": "#f8f9ff", "surface-container": "#e5eeff", "on-primary-container": "#7ca4ae", "primary-fixed-dim": "#a5cdd8", "on-primary-fixed": "#001f26", "surface-variant": "#d3e4fe", "error-container": "#ffdad6", "on-secondary-fixed-variant": "#005049", "surface-container-low": "#eff4ff", "on-primary": "#ffffff", "surface": "#f8f9ff", "inverse-primary": "#a5cdd8", "on-tertiary-container": "#db8c00", "on-tertiary-fixed": "#2a1700", "outline": "#71787a", "tertiary-container": "#4d2e00", "inverse-surface": "#213145", "secondary-container": "#86f2e4", "primary-container": "#0e3a43", "surface-tint": "#3d646e", "secondary": "#006a61", "outline-variant": "#c1c8ca", "surface-container-lowest": "#ffffff", "error": "#ba1a1a", "on-secondary-fixed": "#00201d", "on-secondary": "#ffffff", "on-surface": "#0b1c30", "on-tertiary-fixed-variant": "#653e00", "primary": "#00242b", "surface-dim": "#cbdbf5", "tertiary-fixed-dim": "#ffb95f", "on-surface-variant": "#41484a", "primary-fixed": "#c0e9f5", "secondary-fixed": "#89f5e7", "tertiary-fixed": "#ffddb8" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "gutter": "1rem", "space-xl": "2rem", "gutter-sm": "0.75rem", "space-sm": "0.5rem", "margin": "1rem", "space-xs": "0.25rem", "margin-sm": "0.75rem", "space-md": "1rem", "space-lg": "1.5rem" }, "fontFamily": { "headline-md": ["Plus Jakarta Sans"], "headline-sm": ["Plus Jakarta Sans"], "body-lg": ["\"Source Sans 3\""], "body-sm": ["\"Source Sans 3\""], "label-sm": ["Plus Jakarta Sans"], "headline-lg-mobile": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "body-md": ["\"Source Sans 3\""], "headline-lg": ["Plus Jakarta Sans"], "label-lg": ["Plus Jakarta Sans"] }, "fontSize": { "headline-md": ["20px", {"lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600"}], "headline-sm": ["17px", {"lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600"}], "body-lg": ["16px", {"lineHeight": "26px", "letterSpacing": "0em", "fontWeight": "400"}], "body-sm": ["12px", {"lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "400"}], "label-sm": ["10px", {"lineHeight": "14px", "letterSpacing": "0.06em", "fontWeight": "700"}], "headline-lg-mobile": ["24px", {"lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "label-md": ["11px", {"lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600"}], "body-md": ["14px", {"lineHeight": "22px", "letterSpacing": "0em", "fontWeight": "400"}], "headline-lg": ["30px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "700"}], "label-lg": ["13px", {"lineHeight": "18px", "letterSpacing": "0.02em", "fontWeight": "600"}] } } } }</script></head><body class="bg-surface font-body-md text-on-surface antialiased flex flex-col min-h-screen"><header class="fixed top-0 inset-x-0 z-50 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe"><div class="h-16 px-gutter flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-sm min-w-0"><img alt="KVSR HAPpy Learn Logo" class="h-9 w-auto object-contain flex-shrink-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAYOWXwpQoKM20AZd6A9FP-T2Trq-cGhEmx8fQMCAo1Z4pVHgsoX76nVjHR-_8_K_oJGcyr2XLkFdu-ipyHr6AIQLI6bgIHjptXZxruDxeQsDlUTsWwQss8fJtNUFVuwsY2YqdPUloGjoye-bDZMK8aoL0CsUQHbuZ6cqiA6EUV-CxoFeQWOFV5Uz0UcS_LeKA0tKWyYEw9eos3KIijZEYM2vgeKb4wnac6kkswg-j7QVQHZ1Ph7b7B"><div class="flex flex-col min-w-0"><div class="flex items-center gap-space-xs"><span class="font-headline-sm text-headline-sm text-primary tracking-tight truncate">KVSR HAPpy Learn</span><span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-label-sm text-label-sm uppercase tracking-wider flex-shrink-0">HAP-101</span></div><span class="font-body-sm text-body-sm text-on-surface-variant truncate">Study &amp; Topics</span></div></div><div class="flex items-center gap-space-xs flex-shrink-0"><span class="px-space-xs py-0.5 rounded bg-surface-container text-secondary font-label-sm text-label-sm hidden sm:inline-block">I B.Pharm</span><button aria-label="Faculty Profile" class="w-11 h-11 flex items-center justify-center rounded-full p-0.5 hover:bg-surface-container transition-colors"><img alt="Profile" class="w-8 h-8 rounded-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA31W0BltRCPtU-MNL8ikQevWYdzyPA9rb8uLDbP4u8GQ2AbO3LphSKe5DbhtakL1Uoqc0JidVJ4t-bO7VDu5Z79zUedEVyE5jOGx50Y6kZezvF93kcX3dlmqt8U3_9TAvtc-Lpumncmov-X2S9pOH6bJxQiSoVHpHnMHYihG4JLI0sHWyDwBA4bhLr1MMcFpMIvJHuiZg3n6oCFbyFpGeXy9yR40fsL0XdbnwJqD0"></button></div></div></header><main class="flex-1 flex flex-col relative w-full pt-16 pb-20 bg-surface"><div class="flex flex-col w-full px-gutter space-y-space-md pb-6">
+<!-- Student Goal & Daily Target Tracker -->
+<section class="bg-surface-container-low rounded-xl p-space-md shadow-sm">
+<div class="flex items-center justify-between gap-space-xs mb-space-sm">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[20px]" style="font-variation-settings: 'FILL' 1;">local_fire_department</span>
+<span class="font-label-lg text-label-lg text-on-surface">Daily Target: 1 Topic (20m) + 1 Quiz (10m)</span>
+</div>
+<div class="flex items-center gap-1 bg-surface-container px-2 py-0.5 rounded-full">
+<span class="material-symbols-outlined text-on-tertiary-container text-[16px]" style="font-variation-settings: 'FILL' 1;">bolt</span>
+<span class="font-label-sm text-label-sm text-on-tertiary-container uppercase">3 Day Streak</span>
+</div>
+</div>
+<!-- Dual Metric Status Trackers -->
+<div class="grid grid-cols-2 gap-space-sm mt-space-xs">
+<!-- 20-Min Reading Progress -->
+<div class="bg-surface-container-lowest p-space-sm rounded-lg flex flex-col justify-between shadow-sm">
+<div class="flex items-center justify-between text-on-surface-variant mb-1">
+<span class="font-label-md text-label-md">Reading Study</span>
+<span class="font-label-sm text-label-sm text-secondary">90%</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-headline-sm text-headline-sm text-primary">18</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">/ 20 mins</span>
+</div>
+<!-- Micro-progress bar -->
+<div class="w-full bg-surface-container-high h-1.5 rounded-full mt-2 overflow-hidden">
+<div class="bg-secondary h-full rounded-full" style="width: 90%;"></div>
+</div>
+</div>
+<!-- 10-Min Paired Quiz Status -->
+<div class="bg-surface-container-lowest p-space-sm rounded-lg flex flex-col justify-between shadow-sm">
+<div class="flex items-center justify-between text-on-surface-variant mb-1">
+<span class="font-label-md text-label-md">Topic Quiz</span>
+<span class="font-label-sm text-label-sm text-outline">Locked</span>
+</div>
+<div class="flex items-baseline gap-1">
+<span class="font-headline-sm text-headline-sm text-on-surface-variant">0</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">/ 10 mins</span>
+</div>
+<!-- Progress bar -->
+<div class="w-full bg-surface-container-high h-1.5 rounded-full mt-2 overflow-hidden">
+<div class="bg-secondary h-full rounded-full" style="width: 15%;"></div>
+</div>
+</div>
+</div>
+</section>
+<!-- Interest-Based Topic Filter Chips -->
+<section class="flex flex-col space-y-space-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-secondary text-[18px]">tune</span>
+<h2 class="font-label-lg text-label-lg text-primary">Topics of Interest</h2>
+</div>
+<button class="flex items-center gap-1 text-secondary font-label-md text-label-md py-1 px-2 rounded hover:bg-surface-container transition-colors">
+<span class="material-symbols-outlined text-[16px]">edit_note</span>
+<span>Edit Interests</span>
+</button>
+</div>
+<!-- Scrollable Filter Pills -->
+<div class="flex items-center gap-space-xs overflow-x-auto py-1 -mx-gutter px-gutter no-scrollbar">
+<button class="bg-primary text-on-primary px-3 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap shadow-sm">
+        All Topics
+      </button>
+<button class="bg-secondary-container text-on-secondary-container px-3 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap flex items-center gap-1 shadow-sm">
+<span class="material-symbols-outlined text-[14px]">auto_awesome</span>
+<span>Selected by You (4)</span>
+</button>
+<button class="bg-surface-container-high text-on-surface px-3 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap">
+        Cellular Patho
+      </button>
+<button class="bg-surface-container-high text-on-surface px-3 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap">
+        Neurophysiology
+      </button>
+<button class="bg-surface-container-high text-on-surface px-3 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap">
+        Cardiovascular
+      </button>
+<button class="bg-surface-container-high text-on-surface px-3 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap">
+        Clinical Case Studies
+      </button>
+</div>
+</section>
+<!-- Topic List Section Header -->
+<div class="flex items-center justify-between pt-1">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Active Modules (3)</span>
+<span class="font-label-sm text-label-sm text-secondary font-semibold">20m Standard Format</span>
+</div>
+<!-- Topic Card 1: Featured In-Progress -->
+<article class="bg-surface-container-lowest rounded-xl p-space-md shadow-md flex flex-col space-y-space-sm relative overflow-hidden">
+<!-- Active Accent Highlight Bar -->
+<div class="absolute top-0 left-0 right-0 h-1 bg-secondary"></div>
+<!-- Status & Match Badges -->
+<div class="flex items-center justify-between flex-wrap gap-space-xs">
+<div class="flex items-center gap-1.5">
+<span class="bg-primary-container text-on-primary-container px-2 py-0.5 rounded font-label-sm text-label-sm uppercase tracking-wider">
+          Neurophysiology
+        </span>
+<span class="bg-surface-container text-secondary font-label-sm text-label-sm px-2 py-0.5 rounded flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]" style="font-variation-settings: 'FILL' 1;">favorite</span>
+          95% Match
+        </span>
+</div>
+<span class="bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm px-2 py-0.5 rounded flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">grade</span>
+        High Yield Sessional
+      </span>
+</div>
+<!-- Topic Title -->
+<div>
+<h3 class="font-headline-sm text-headline-sm text-primary leading-snug">
+        Action Potential Generation &amp; Saltatory Conduction in Neurons
+      </h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">
+        Voltage-gated Na⁺/K⁺ ion channel kinematics, myelin nodes of Ranvier, and local circuit theory.
+      </p>
+</div>
+<!-- Visual Media Snapshot Placeholder -->
+<div class="w-full h-32 rounded-lg overflow-hidden relative shadow-sm">
+<img class="w-full h-full object-cover" data-alt="Detailed medical scientific illustration of myelinated axon action potential showing Node of Ranvier with sodium and potassium ions glowing teal and soft amber in clinical cyan background" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCTTADyHHWoTUja0iFfk-uzBK1KATUxJexTLRJZsY9q2XoX-s8Gfmpm17a8UpDMnOoiRQVHpECICLUuzVApJvDvKlwlUL3d1MfGZnLRJKSIBv8qnjaBtQRZJlYSPU3THUSq1_aOyfVdBzzEzFlQ7-_J2_CKl4g7q3pWmrxivw-pZjEtyj5ei5OLFIeJL0ILDlI0PajGS4ZHzK5B9fxgkqXTJPMbL1IXRMQlS7sLDak">
+<div class="absolute bottom-2 left-2 bg-primary/80 backdrop-blur-md px-2 py-0.5 rounded text-on-primary font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">schema</span>
+<span>3 Anatomical Diagrams</span>
+</div>
+<div class="absolute bottom-2 right-2 bg-surface-container-lowest/90 backdrop-blur-md px-2 py-0.5 rounded text-on-surface font-label-sm text-label-sm">
+        1,400 Words
+      </div>
+</div>
+<!-- Reading Progress Bar -->
+<div class="space-y-1">
+<div class="flex justify-between font-label-md text-label-md text-on-surface">
+<span class="flex items-center gap-1 text-secondary">
+<span class="material-symbols-outlined text-[16px]">menu_book</span>
+          20 min study module
+        </span>
+<span class="font-semibold text-primary">65% Completed</span>
+</div>
+<div class="w-full bg-surface-container-high h-2 rounded-full overflow-hidden">
+<div class="bg-secondary h-full rounded-full" style="width: 65%;"></div>
+</div>
+</div>
+<!-- Paired Quiz Notice -->
+<div class="bg-surface-container-low px-space-sm py-2 rounded-lg flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-outline text-[18px]">lock</span>
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-on-surface font-semibold">10-Min Quiz Paired</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Unlocks when module reading reaches 100%</span>
+</div>
+</div>
+<span class="font-label-sm text-label-sm bg-surface-container px-2 py-0.5 rounded text-outline">10 MCQs</span>
+</div>
+<!-- Action Button -->
+<button class="w-full h-12 bg-primary hover:bg-primary-container text-on-primary rounded-lg font-label-lg text-label-lg flex items-center justify-center gap-2 shadow-sm transition-colors active:scale-[0.99]">
+<span class="material-symbols-outlined text-[20px]">play_arrow</span>
+<span>Continue 20-Min Reading (65%)</span>
+</button>
+</article>
+<!-- Topic Card 2: Not Started -->
+<article class="bg-surface-container-lowest rounded-xl p-space-md shadow-md flex flex-col space-y-space-sm">
+<div class="flex items-center justify-between">
+<span class="bg-surface-container-high text-on-surface px-2 py-0.5 rounded font-label-sm text-label-sm uppercase tracking-wider">
+        Cardiovascular
+      </span>
+<span class="bg-surface-container text-on-secondary-container font-label-sm text-label-sm px-2 py-0.5 rounded flex items-center gap-1 font-semibold">
+<span class="material-symbols-outlined text-[13px]">psychology</span>
+        Bloom: Clinical Analysis
+      </span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-primary">
+        Pathogenesis of Atherosclerosis &amp; Endothelial Dysfunction
+      </h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">
+        LDL oxidation, foam cell cascade, fatty streak formation, and plaque vulnerability criteria.
+      </p>
+</div>
+<!-- Time & Pair Metrics Metadata -->
+<div class="grid grid-cols-2 gap-space-xs pt-1">
+<div class="flex items-center gap-1.5 text-on-surface-variant">
+<span class="material-symbols-outlined text-secondary text-[18px]">timer</span>
+<span class="font-body-sm text-body-sm">20 min structured read</span>
+</div>
+<div class="flex items-center gap-1.5 text-on-surface-variant">
+<span class="material-symbols-outlined text-secondary text-[18px]">quiz</span>
+<span class="font-body-sm text-body-sm">10 min quiz (10 MCQs)</span>
+</div>
+</div>
+<!-- Thumbnail snippet -->
+<div class="flex items-center gap-3 bg-surface-container-low p-2 rounded-lg">
+<div class="w-12 h-12 rounded overflow-hidden flex-shrink-0">
+<img class="w-full h-full object-cover" data-alt="Microscopic cross section view of arterial blood vessel wall showing endothelial layer and lipid deposits in modern scientific medical illustration style" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBmsZ-sHPoyEtcTE2VEEzepdID01rNzt3HMxT2Hi2rtwnk15Chk_0UlV8Nsyy8s6N9W554fhLttgHnHiR_CBuMJQOAZDMmDoV78KK7hK2BlUC2YaFaic7FH3VbJXFT0xPV4I02KU2xu8_YA7QS7JspfvCLWpj5haVi88FCWf50xmUri_Mf0UheqpHznkJUi02mfW7knkwRungSlgLOsSoT3-4tmYwC_FCCVqlMBQwU">
+</div>
+<div class="flex flex-col min-w-0 flex-1">
+<span class="font-label-md text-label-md text-on-surface truncate">High-Res Histology Included</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">Tunica intima shear stress models</span>
+</div>
+<span class="font-label-sm text-label-sm bg-surface-container px-2 py-1 rounded text-outline flex-shrink-0">Unread</span>
+</div>
+<!-- Start Action -->
+<button class="w-full h-12 bg-surface-container-highest hover:bg-surface-container text-primary rounded-lg font-label-lg text-label-lg flex items-center justify-center gap-2 transition-colors">
+<span class="material-symbols-outlined text-[20px]">menu_book</span>
+<span>Start Topic (20 Min)</span>
+</button>
+</article>
+<!-- Topic Card 3: Completed with Quiz Score -->
+<article class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex flex-col space-y-space-sm opacity-95">
+<div class="flex items-center justify-between">
+<span class="bg-surface-container text-on-surface-variant px-2 py-0.5 rounded font-label-sm text-label-sm uppercase tracking-wider">
+        Cellular Patho
+      </span>
+<span class="bg-secondary-container text-on-secondary-container font-label-sm text-label-sm px-2 py-0.5 rounded flex items-center gap-1 font-semibold">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+        Completed
+      </span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-primary">
+        Mitochondrial Pathways of Apoptosis vs Necrosis
+      </h3>
+<p class="font-body-md text-body-md text-on-surface-variant mt-1">
+        Cytochrome c release, caspase cascades, ATP depletion, and membrane rupture dynamics.
+      </p>
+</div>
+<!-- Completed Score Banner -->
+<div class="bg-surface-container-low p-space-sm rounded-lg flex items-center justify-between">
+<div class="flex items-center gap-2.5">
+<div class="w-9 h-9 rounded-full bg-secondary-container flex items-center justify-center text-on-secondary-container">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">emoji_events</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-primary font-semibold">Quiz Score: 9/10 (90%)</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Finished in 7m 42s • Bloom: Application</span>
+</div>
+</div>
+<button aria-label="Review Quiz" class="p-2 text-secondary hover:bg-surface-container rounded-full">
+<span class="material-symbols-outlined text-[20px]">history</span>
+</button>
+</div>
+<!-- Review / Re-read CTA -->
+<div class="grid grid-cols-2 gap-space-xs pt-1">
+<button class="h-10 bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md rounded flex items-center justify-center gap-1 transition-colors">
+<span class="material-symbols-outlined text-[16px]">visibility</span>
+<span>Review Notes</span>
+</button>
+<button class="h-10 bg-surface-container hover:bg-surface-container-high text-secondary font-label-md text-label-md rounded flex items-center justify-center gap-1 transition-colors">
+<span class="material-symbols-outlined text-[16px]">replay</span>
+<span>Retake Quiz</span>
+</button>
+</div>
+</article>
+<!-- Micro-Learning Coaching Tip Banner -->
+<aside class="bg-surface-container-high rounded-xl p-space-md shadow-sm flex items-start gap-space-sm">
+<div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary flex-shrink-0 mt-0.5">
+<span class="material-symbols-outlined text-[18px]">lightbulb</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-md text-primary font-semibold">Micro-learning tip</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5 leading-relaxed">
+        Reading 20 minutes with high cognitive engagement maximizes long-term retention before your 10-minute quiz. Complete the full reading to activate self-testing.
+      </p>
+</div>
+</aside>
+</div>
+<script>
+  // Interactive pill filter state toggle
+  document.querySelectorAll('section button').forEach(button => {
+    button.addEventListener('click', function() {
+      if (this.innerText.includes('Edit Interests')) return;
+      const parent = this.parentElement;
+      if (parent && parent.classList.contains('no-scrollbar')) {
+        parent.querySelectorAll('button').forEach(btn => {
+          btn.className = 'bg-surface-container-high text-on-surface px-3 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap';
+        });
+        this.className = 'bg-primary text-on-primary px-3 py-1.5 rounded-full font-label-md text-label-md whitespace-nowrap shadow-sm';
+      }
+    });
+  });
+</script></main><nav class="fixed bottom-0 inset-x-0 z-50 pb-safe bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_-1px_8px_rgba(0,0,0,0.04)]" data-active-classes="text-secondary font-semibold"><div class="grid grid-cols-4 items-center h-16 px-space-xs max-w-lg mx-auto"><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="upload-syllabus" href="#"><span class="material-symbols-outlined text-[22px]">menu_book</span><span class="font-label-sm text-label-sm truncate w-full">Upload &amp; Syllabus</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="study-topics" href="#"><span class="material-symbols-outlined text-[22px]">local_pharmacy</span><span class="font-label-sm text-label-sm truncate w-full">Study &amp; Topics</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="10-min-quiz" href="#"><span class="material-symbols-outlined text-[22px]">timer</span><span class="font-label-sm text-label-sm truncate w-full">10-Min Quiz</span></a><a class="flex flex-col items-center justify-center gap-0.5 h-14 min-w-[44px] text-on-surface-variant hover:text-primary transition-colors text-center px-1" data-path="analytics-bloom" href="#"><span class="material-symbols-outlined text-[22px]">insights</span><span class="font-label-sm text-label-sm truncate w-full">Analytics &amp; Bloom</span></a></div></nav>
+
+</body></html>

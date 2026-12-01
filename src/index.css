@@ -1,10 +1,32 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --color-surface: #f8f9ff;
+  --color-surface-low: #eff4ff;
+  --color-surface-container: #e5eeff;
+  --color-surface-high: #dce9ff;
+  --color-surface-highest: #d3e4fe;
+  --color-primary-navy: #00242b;
+  --color-primary-navy-container: #0e3a43;
+  --color-primary-navy-muted: #7ca4ae;
+  --color-primary-fixed: #c0e9f5;
+  --color-primary-fixed-dim: #a5cdd8;
+  --color-clinical-teal: #006a61;
+  --color-clinical-teal-container: #86f2e4;
+  --color-clinical-teal-ink: #005049;
+  --color-clinical-teal-bright: #6bd8cb;
+  --color-amber-streak: #db8c00;
+  --color-amber-surface: #ffddb8;
+  --color-ink: #0b1c30;
+  --color-ink-muted: #41484a;
+  --color-ink-outline: #71787a;
+}
+
 @layer base {
   :root {
     --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-body: 'Source Sans 3', system-ui, -apple-system, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, monospace;
   }
 
@@ -21,6 +43,14 @@
   }
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 @media print {
   .no-print {
     display: none !important;
@@ -30,7 +60,7 @@
   }
   body {
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #0b1c30 !important;
   }
 }
 

@@ -19,8 +19,8 @@ export const BrandWordmark: React.FC<BrandWordmarkProps> = ({
       <span
         className={`italic font-semibold text-[0.82em] px-[0.04em] tracking-normal ${
           inverted
-            ? 'text-blue-200'
-            : 'text-blue-700 dark:text-blue-400 underline decoration-blue-400/60 decoration-2 underline-offset-2'
+            ? 'text-[#6bd8cb]'
+            : 'text-[#006a61] dark:text-[#6bd8cb] underline decoration-[#6bd8cb]/70 decoration-2 underline-offset-2'
         }`}
       >
         py

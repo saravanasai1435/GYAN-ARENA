@@ -299,21 +299,26 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-bold">My Assignments (Unlimited Adaptive Attempts)</h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="font-display text-[11px] font-bold uppercase tracking-wider text-[#006a61] dark:text-[#6bd8cb]">
+              Monitored Batch Evaluations
+            </p>
+            <h1 className="font-display text-2xl font-bold text-[#00242b] dark:text-[#eaf1ff]">
+              My Assignments (Unlimited Adaptive Attempts)
+            </h1>
+            <p className="text-sm text-[#41484a] dark:text-[#9eb5bd]">
               Attempt any assignment unlimited times. Retakes generate fresh non-repeating questions—same difficulty on missed questions, stepped-up difficulty on mastered sections.
             </p>
           </div>
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#e5eeff] dark:bg-[#102a36] self-start shadow-xs">
             {(['pending', 'submitted', 'overdue'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
                 onClick={() => setStudentFilter(tab)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors ${
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-display font-semibold capitalize transition-all ${
                   studentFilter === tab
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'bg-white dark:bg-[#0d212b] text-[#00242b] dark:text-[#eaf1ff] shadow-xs'
+                    : 'text-[#41484a] dark:text-[#9eb5bd]'
                 }`}
               >
                 {tab}
@@ -323,7 +328,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
         </div>
 
         {categorized.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center text-sm text-slate-500">
+          <div className="rounded-xl bg-white dark:bg-[#0d212b] p-10 text-center text-sm text-[#41484a] dark:text-[#9eb5bd] shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
             No {studentFilter} assignments right now.
           </div>
         ) : (
@@ -344,28 +349,28 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
               const isLoadingThis = retakeLoadingId === a.id;
 
               return (
-                <div key={a.id} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+                <div key={a.id} className="rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
                   <div className="space-y-1">
-                    <p className="text-xs text-slate-500 flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5" />
+                    <p className="text-xs text-[#41484a] dark:text-[#9eb5bd] flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#006a61] dark:text-[#6bd8cb]" />
                       Due {new Date(sub?.extendedDueAt || a.dueAt).toLocaleString()} · {a.timeLimitMin} min · Unlimited attempts
                     </p>
-                    <h2 className="font-display text-lg font-bold">{a.title}</h2>
+                    <h2 className="font-display text-lg font-bold text-[#00242b] dark:text-[#eaf1ff]">{a.title}</h2>
                     {a.topicTitles && a.topicTitles.length > 0 && (
-                      <p className="text-[11px] font-medium text-blue-800 dark:text-blue-400">
+                      <p className="text-[11px] font-semibold text-[#006a61] dark:text-[#6bd8cb]">
                         Topics: {a.topicTitles.join(' · ')}
                       </p>
                     )}
-                    <p className="text-xs text-slate-600 dark:text-slate-400">{a.instructions}</p>
+                    <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">{a.instructions}</p>
                   </div>
 
                   {sub && (
-                    <div className="rounded-lg bg-slate-50 dark:bg-slate-950 p-3 text-xs flex flex-wrap items-center justify-between gap-2">
-                      <span>
+                    <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[#00242b] dark:text-[#eaf1ff]">
                         Status: <strong className="capitalize">{sub.status.replace('_', ' ')}</strong> · Played:{' '}
                         <strong className="font-mono">{Math.max(1, myPriorAttempts.length)}x</strong>
                       </span>
-                      <span className="font-mono font-bold">
+                      <span className="font-mono font-bold text-[#006a61] dark:text-[#6bd8cb]">
                         {a.resultsVisibleMode === 'after_due' && Date.now() < Date.parse(a.dueAt)
                           ? 'Score locked until due date'
                           : `${sub.score}/${sub.maxScore} (${sub.accuracy}%)`}
@@ -374,12 +379,12 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                   )}
 
                   {activeReview && (
-                    <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/40 dark:bg-emerald-950/20 p-3 text-xs space-y-1">
-                      <p className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                    <div className="rounded-lg bg-[#86f2e4]/20 dark:bg-[#005049]/30 p-3 text-xs space-y-1">
+                      <p className="font-semibold text-[#006a61] dark:text-[#6bd8cb] flex items-center gap-1.5">
                         <MessageSquareText className="w-3.5 h-3.5" />
                         Respected Faculty Review ({activeReview.rating}) — {activeReview.reviewerName}
                       </p>
-                      <p className="text-slate-700 dark:text-slate-200">{activeReview.comment}</p>
+                      <p className="text-[#0b1c30] dark:text-[#eaf1ff]">{activeReview.comment}</p>
                     </div>
                   )}
 
@@ -388,7 +393,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                       type="button"
                       disabled={isLoadingThis}
                       onClick={() => handleLaunchAdaptiveAssignment(a, quiz)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900 disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-xs font-display font-semibold hover:bg-[#0e3a43] dark:hover:bg-[#86f2e4] disabled:opacity-60 transition-colors"
                     >
                       {hasPlayed && <RefreshCw className={`w-3.5 h-3.5 ${isLoadingThis ? 'animate-spin' : ''}`} />}
                       {isLoadingThis
@@ -417,15 +422,20 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold">Batch Assignments & Grading</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            Schedule monitored quizzes, inspect anti-cheat violation logs, grant retries, and grade short answers.
+          <p className="font-display text-[11px] font-bold uppercase tracking-wider text-[#006a61] dark:text-[#6bd8cb]">
+            Faculty Assessment Control
+          </p>
+          <h1 className="font-display text-2xl font-bold text-[#00242b] dark:text-[#eaf1ff]">
+            Batch Assignments &amp; Grading
+          </h1>
+          <p className="text-sm text-[#41484a] dark:text-[#9eb5bd]">
+            Schedule monitored quizzes, inspect anti-cheat violation logs, grant retries, and publish faculty reviews.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowCreate((s) => !s)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-800 text-white text-xs sm:text-sm font-semibold hover:bg-blue-900"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-xs sm:text-sm font-display font-semibold hover:bg-[#0e3a43] dark:hover:bg-[#86f2e4] transition-colors"
         >
           <Plus className="w-4 h-4" />
           {showCreate ? 'Close Form' : 'New Assignment'}
@@ -433,16 +443,16 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
       </div>
 
       {showCreate && (
-        <form onSubmit={handleCreate} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
-          <h2 className="font-display text-base font-semibold">Create Assignment</h2>
+        <form onSubmit={handleCreate} className="rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+          <h2 className="font-display text-base font-bold text-[#00242b] dark:text-[#eaf1ff]">Create Assignment</h2>
           <div className="flex items-center gap-2 text-xs">
             <button
               type="button"
               onClick={() => setAssignSourceMode('quiz')}
-              className={`px-3 py-1.5 rounded-lg border font-medium ${
+              className={`px-3 py-1.5 rounded-lg font-display font-semibold transition-colors ${
                 assignSourceMode === 'quiz'
-                  ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200'
-                  : 'border-slate-200 dark:border-slate-700'
+                  ? 'bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26]'
+                  : 'bg-[#eff4ff] dark:bg-[#102a36] text-[#41484a] dark:text-[#9eb5bd]'
               }`}
             >
               From Existing Quiz
@@ -450,10 +460,10 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
             <button
               type="button"
               onClick={() => setAssignSourceMode('doc_topic')}
-              className={`px-3 py-1.5 rounded-lg border font-medium ${
+              className={`px-3 py-1.5 rounded-lg font-display font-semibold transition-colors ${
                 assignSourceMode === 'doc_topic'
-                  ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200'
-                  : 'border-slate-200 dark:border-slate-700'
+                  ? 'bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26]'
+                  : 'bg-[#eff4ff] dark:bg-[#102a36] text-[#41484a] dark:text-[#9eb5bd]'
               }`}
             >
               From Pre-Ready Doc Topics
@@ -461,20 +471,26 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
           </div>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="as-title" className="block text-xs font-medium mb-1">Assignment Title</label>
-              <input id="as-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} required className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm" />
+              <label htmlFor="as-title" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                Assignment Title
+              </label>
+              <input id="as-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} required className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-sm text-[#00242b] dark:text-[#eaf1ff]" />
             </div>
             {assignSourceMode === 'quiz' ? (
               <div>
-                <label htmlFor="as-quiz" className="block text-xs font-medium mb-1">Attach Quiz</label>
-                <select id="as-quiz" value={quizId} onChange={(e) => setQuizId(e.target.value)} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm">
+                <label htmlFor="as-quiz" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                  Attach Quiz
+                </label>
+                <select id="as-quiz" value={quizId} onChange={(e) => setQuizId(e.target.value)} className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-sm text-[#00242b] dark:text-[#eaf1ff]">
                   {quizzes.map((q) => <option key={q.id} value={q.id}>{q.title} ({q.questions.length} Qs)</option>)}
                 </select>
               </div>
             ) : (
               <div className="grid grid-cols-3 gap-2">
                 <div className="col-span-2">
-                  <label htmlFor="as-doc" className="block text-xs font-medium mb-1">Teacher Document</label>
+                  <label htmlFor="as-doc" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Teacher Document
+                  </label>
                   <select
                     id="as-doc"
                     value={selectedAssignDoc?.id || ''}
@@ -483,7 +499,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                       setAssignDocId(e.target.value);
                       setAssignDocTopicIds(nextDoc?.topics[0]?.id ? [nextDoc.topics[0].id] : []);
                     }}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-sm text-[#00242b] dark:text-[#eaf1ff]"
                   >
                     {staffDocs.map((d) => (
                       <option key={d.id} value={d.id}>{d.title}</option>
@@ -491,7 +507,9 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="as-doc-qs" className="block text-xs font-medium mb-1">Questions</label>
+                  <label htmlFor="as-doc-qs" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Questions
+                  </label>
                   <input
                     id="as-doc-qs"
                     type="number"
@@ -499,15 +517,17 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                     max={30}
                     value={assignDocQCount}
                     onChange={(e) => setAssignDocQCount(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-sm font-mono text-[#00242b] dark:text-[#eaf1ff]"
                   />
                 </div>
               </div>
             )}
           </div>
           {assignSourceMode === 'doc_topic' && selectedAssignDoc && (
-            <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 space-y-2">
-              <p className="text-xs font-medium">Select Pre-Ready Topics from {selectedAssignDoc.title}:</p>
+            <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3 space-y-2">
+              <p className="text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff]">
+                Select Pre-Ready Topics from {selectedAssignDoc.title}:
+              </p>
               <div className="flex flex-wrap gap-2">
                 {selectedAssignDoc.topics.map((tp) => {
                   const checked = assignDocTopicIds.includes(tp.id);
@@ -520,10 +540,10 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                           checked ? prev.filter((id) => id !== tp.id) : [...prev, tp.id]
                         )
                       }
-                      className={`px-3 py-1 rounded border text-xs ${
+                      className={`px-3 py-1 rounded text-xs font-semibold transition-colors ${
                         checked
-                          ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200 font-medium'
-                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
+                          ? 'bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26]'
+                          : 'bg-white dark:bg-[#0d212b] text-[#41484a] dark:text-[#9eb5bd]'
                       }`}
                     >
                       #{tp.order} {tp.title}
@@ -534,32 +554,34 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
             </div>
           )}
           <div>
-            <label htmlFor="as-inst" className="block text-xs font-medium mb-1">Instructions</label>
-            <textarea id="as-inst" rows={2} value={instructions} onChange={(e) => setInstructions(e.target.value)} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-xs" />
+            <label htmlFor="as-inst" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+              Instructions
+            </label>
+            <textarea id="as-inst" rows={2} value={instructions} onChange={(e) => setInstructions(e.target.value)} className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] p-3 text-xs text-[#00242b] dark:text-[#eaf1ff]" />
           </div>
           <div className="grid sm:grid-cols-4 gap-3">
             <div>
-              <label htmlFor="as-due" className="block text-xs font-medium mb-1">Due Date</label>
-              <input id="as-due" type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-2 text-xs" />
+              <label htmlFor="as-due" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">Due Date</label>
+              <input id="as-due" type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-2.5 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]" />
             </div>
             <div>
-              <label htmlFor="as-time" className="block text-xs font-medium mb-1">Time Limit (min)</label>
-              <input id="as-time" type="number" min={5} max={180} value={timeLimitMin} onChange={(e) => setTimeLimitMin(Number(e.target.value))} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono" />
+              <label htmlFor="as-time" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">Time Limit (min)</label>
+              <input id="as-time" type="number" min={5} max={180} value={timeLimitMin} onChange={(e) => setTimeLimitMin(Number(e.target.value))} className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs font-mono text-[#00242b] dark:text-[#eaf1ff]" />
             </div>
             <div>
-              <label htmlFor="as-vis" className="block text-xs font-medium mb-1">Results Visibility</label>
-              <select id="as-vis" value={resultsMode} onChange={(e) => setResultsMode(e.target.value as 'immediate' | 'after_due')} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs">
+              <label htmlFor="as-vis" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">Results Visibility</label>
+              <select id="as-vis" value={resultsMode} onChange={(e) => setResultsMode(e.target.value as 'immediate' | 'after_due')} className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]">
                 <option value="immediate">Immediate</option>
                 <option value="after_due">After Due Date</option>
               </select>
             </div>
             <div>
-              <label htmlFor="as-viol" className="block text-xs font-medium mb-1">Max Tab Violations</label>
-              <input id="as-viol" type="number" min={1} max={10} value={maxViolations} onChange={(e) => setMaxViolations(Number(e.target.value))} className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono" />
+              <label htmlFor="as-viol" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">Max Tab Violations</label>
+              <input id="as-viol" type="number" min={1} max={10} value={maxViolations} onChange={(e) => setMaxViolations(Number(e.target.value))} className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs font-mono text-[#00242b] dark:text-[#eaf1ff]" />
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs">
-            <label className="inline-flex items-center gap-2">
+            <label className="inline-flex items-center gap-2 text-[#00242b] dark:text-[#eaf1ff]">
               <input type="checkbox" checked={shuffleQuestions} onChange={(e) => setShuffleQuestions(e.target.checked)} />
               Shuffle questions
             </label>
@@ -575,8 +597,10 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                         active ? prev.filter((id) => id !== b.id) : [...prev, b.id]
                       )
                     }
-                    className={`px-3 py-1 rounded border text-xs ${
-                      active ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200' : 'border-slate-200 dark:border-slate-700'
+                    className={`px-3 py-1 rounded text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26]'
+                        : 'bg-[#eff4ff] dark:bg-[#102a36] text-[#41484a] dark:text-[#9eb5bd]'
                     }`}
                   >
                     {b.name}
@@ -585,7 +609,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
               })}
             </div>
           </div>
-          <button type="submit" disabled={creatingFromDoc} className="px-5 py-2.5 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900 disabled:opacity-60">
+          <button type="submit" disabled={creatingFromDoc} className="px-5 py-2.5 rounded-lg bg-[#006a61] text-white text-xs font-display font-semibold hover:bg-[#005049] disabled:opacity-60 transition-colors">
             {creatingFromDoc ? 'Generating Topic Quiz & Publishing...' : 'Publish Assignment'}
           </button>
         </form>
@@ -599,39 +623,41 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
               key={a.id}
               type="button"
               onClick={() => setSelectedAssignmentId(a.id)}
-              className={`w-full text-left rounded-xl border p-4 transition-colors ${
+              className={`w-full text-left rounded-xl p-4 transition-all shadow-[0_1px_8px_rgba(0,0,0,0.04)] ${
                 activeAssignment?.id === a.id
-                  ? 'border-blue-800 bg-blue-50/50 dark:bg-blue-950/20'
-                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+                  ? 'bg-[#e5eeff] dark:bg-[#163645] ring-2 ring-[#006a61]'
+                  : 'bg-white dark:bg-[#0d212b] hover:bg-[#eff4ff] dark:hover:bg-[#102a36]'
               }`}
             >
-              <p className="font-semibold text-sm">{a.title}</p>
+              <p className="font-display font-bold text-sm text-[#00242b] dark:text-[#eaf1ff]">{a.title}</p>
               {a.topicTitles && a.topicTitles.length > 0 && (
-                <p className="text-[11px] text-blue-800 dark:text-blue-400 mt-0.5 truncate">
+                <p className="text-[11px] text-[#006a61] dark:text-[#6bd8cb] mt-0.5 truncate">
                   Topics: {a.topicTitles.join(', ')}
                 </p>
               )}
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-[#41484a] dark:text-[#9eb5bd] mt-1">
                 Due {new Date(a.dueAt).toLocaleDateString()} · {submissions.filter((s) => s.assignmentId === a.id).length} submissions
               </p>
             </button>
           ))}
         </div>
 
-        <div className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+        <div className="lg:col-span-8 rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
           {activeAssignment ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-display text-lg font-bold">{activeAssignment.title}</h2>
+                  <h2 className="font-display text-lg font-bold text-[#00242b] dark:text-[#eaf1ff]">
+                    {activeAssignment.title}
+                  </h2>
                   {activeAssignment.topicTitles && activeAssignment.topicTitles.length > 0 && (
-                    <p className="text-xs text-blue-800 dark:text-blue-400">
+                    <p className="text-xs text-[#006a61] dark:text-[#6bd8cb]">
                       Document Topics: {activeAssignment.topicTitles.join(' · ')}
                     </p>
                   )}
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
                     Class avg:{' '}
-                    <span className="font-mono font-semibold">
+                    <span className="font-mono font-bold text-[#00242b] dark:text-[#eaf1ff]">
                       {activeSubs.length
                         ? `${Math.round(activeSubs.reduce((s, x) => s + x.accuracy, 0) / activeSubs.length)}%`
                         : '—'}
@@ -662,7 +688,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                     );
                     downloadCsvFile(`assignment-${activeAssignment.id}.csv`, csv);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] text-xs font-semibold hover:bg-[#e5eeff]"
                 >
                   <Download className="w-3.5 h-3.5" /> Export CSV
                 </button>
@@ -671,7 +697,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                    <tr className="border-b border-[#e5eeff] dark:border-[#163645] text-[#41484a] dark:text-[#9eb5bd]">
                       <th className="py-2 pr-3">Student</th>
                       <th className="py-2 pr-3">Score</th>
                       <th className="py-2 pr-3">Noticed Activity</th>
@@ -679,7 +705,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                       <th className="py-2 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-[#eff4ff] dark:divide-[#102a36]">
                     {activeSubs.map((sub) => {
                       const stu = users.find((u) => u.uid === sub.userId);
                       const actSummary =
@@ -687,21 +713,23 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                       const totalNotice = Math.max(sub.violations, actSummary.totalFlaggedEvents);
                       return (
                         <tr key={sub.id}>
-                          <td className="py-2.5 pr-3 font-medium">{stu?.fullName || sub.userId}</td>
+                          <td className="py-2.5 pr-3 font-semibold text-[#00242b] dark:text-[#eaf1ff]">{stu?.fullName || sub.userId}</td>
                           <td className="py-2.5 pr-3 font-mono tabular-nums">{sub.score}/{sub.maxScore} ({sub.accuracy}%)</td>
                           <td className="py-2.5 pr-3">
                             <span
                               className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold ${
                                 totalNotice > 0
-                                  ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200'
-                                  : 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300'
+                                  ? 'bg-[#ffddb8] dark:bg-[#4d2e00] text-[#653e00] dark:text-[#ffb95f]'
+                                  : 'bg-[#86f2e4]/40 dark:bg-[#005049]/50 text-[#005049] dark:text-[#86f2e4]'
                               }`}
                             >
                               {totalNotice} noticed
                             </span>
                           </td>
                           <td className="py-2.5 pr-3 capitalize">
-                            <span className={sub.status === 'late' ? 'text-amber-700 font-semibold' : ''}>{sub.status}</span>
+                            <span className={sub.status === 'late' ? 'text-[#db8c00] font-semibold' : 'text-[#41484a] dark:text-[#9eb5bd]'}>
+                              {sub.status}
+                            </span>
                           </td>
                           <td className="py-2.5 text-right space-x-2 whitespace-nowrap">
                             <button
@@ -727,9 +755,9 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                                   }
                                 }
                               }}
-                              className="text-blue-800 dark:text-blue-400 hover:underline font-medium"
+                              className="text-[#006a61] dark:text-[#6bd8cb] hover:underline font-semibold"
                             >
-                              Inspect & Grade
+                              Inspect &amp; Grade
                             </button>
                             <button
                               type="button"
@@ -740,7 +768,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                                 });
                                 addToast('success', 'Granted retry and 48h deadline extension.');
                               }}
-                              className="text-slate-600 dark:text-slate-300 hover:underline"
+                              className="text-[#41484a] dark:text-[#9eb5bd] hover:underline"
                             >
                               Grant Retry (+48h)
                             </button>
@@ -753,12 +781,14 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
               </div>
 
               {gradingSubmission && (
-                <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/40 dark:bg-blue-950/20 p-4 space-y-3">
+                <div className="rounded-xl bg-[#eff4ff] dark:bg-[#102a36] p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold">
-                      Inspection & Grading — {users.find((u) => u.uid === gradingSubmission.userId)?.fullName}
+                    <h3 className="text-sm font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">
+                      Inspection &amp; Grading — {users.find((u) => u.uid === gradingSubmission.userId)?.fullName}
                     </h3>
-                    <button type="button" onClick={() => setGradingSubmission(null)} className="text-xs text-slate-500">Close</button>
+                    <button type="button" onClick={() => setGradingSubmission(null)} className="text-xs font-semibold text-[#41484a] dark:text-[#9eb5bd]">
+                      Close
+                    </button>
                   </div>
                   {(() => {
                     const actSummary =
@@ -767,26 +797,26 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                     const stageBreakdown = computeStageBreakdown(gradingSubmission.answers);
                     return (
                       <div className="grid md:grid-cols-2 gap-3 text-xs">
-                        <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 space-y-1">
-                          <p className="font-semibold">Stage Breakdown</p>
+                        <div className="rounded-lg bg-white dark:bg-[#0d212b] p-3 space-y-1">
+                          <p className="font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">Stage Breakdown</p>
                           <div className="grid grid-cols-3 gap-2 text-[11px]">
                             {stageBreakdown.map((sb) => (
                               <div key={sb.stage}>
-                                <p className="text-slate-500">{sb.stage}</p>
-                                <p className="font-mono font-bold">
+                                <p className="text-[#41484a] dark:text-[#9eb5bd]">{sb.stage}</p>
+                                <p className="font-mono font-bold text-[#00242b] dark:text-[#eaf1ff]">
                                   {sb.attempted > 0 ? `${sb.correct}/${sb.attempted} (${sb.accuracy}%)` : '—'}
                                 </p>
                               </div>
                             ))}
                           </div>
                         </div>
-                        <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 space-y-1">
-                          <p className="font-semibold">Noticed Quiz Activities</p>
-                          <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                        <div className="rounded-lg bg-white dark:bg-[#0d212b] p-3 space-y-1">
+                          <p className="font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">Noticed Quiz Activities</p>
+                          <p className="text-[11px] text-[#41484a] dark:text-[#9eb5bd]">
                             Tab switches: {actSummary.tabSwitches} · Focus loss: {actSummary.windowBlurs} · Fullscreen exits: {actSummary.fullscreenExits} · Copy: {actSummary.copyAttempts}
                           </p>
                           {gradingSubmission.activities && gradingSubmission.activities.length > 0 ? (
-                            <ul className="space-y-0.5 text-[11px] text-amber-800 dark:text-amber-300 max-h-24 overflow-y-auto">
+                            <ul className="space-y-0.5 text-[11px] text-[#db8c00] max-h-24 overflow-y-auto">
                               {gradingSubmission.activities.map((ev) => (
                                 <li key={ev.id}>
                                   {new Date(ev.timestamp).toLocaleTimeString()} — {ev.label}
@@ -795,19 +825,19 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                               ))}
                             </ul>
                           ) : (
-                            <p className="text-[11px] text-emerald-700 dark:text-emerald-400">No unusual activity noticed.</p>
+                            <p className="text-[11px] text-[#006a61] dark:text-[#6bd8cb]">No unusual activity noticed.</p>
                           )}
                         </div>
                       </div>
                     );
                   })()}
                   {gradingSubmission.answers.map((ans, idx) => (
-                    <div key={ans.questionId} className="rounded-lg bg-white dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800 text-xs space-y-2">
-                      <p className="font-medium">
+                    <div key={ans.questionId} className="rounded-lg bg-white dark:bg-[#0d212b] p-3 text-xs space-y-2">
+                      <p className="font-semibold text-[#00242b] dark:text-[#eaf1ff]">
                         Q{idx + 1}{ans.stage ? ` [${ans.stage}]` : ''}: {ans.questionText || ans.topic}
                       </p>
-                      <p><span className="text-slate-500">Student:</span> {ans.selectedAnswer || 'No response'}</p>
-                      <p><span className="text-slate-500">Reference:</span> {ans.correctAnswer}</p>
+                      <p><span className="text-[#41484a] dark:text-[#9eb5bd]">Student:</span> {ans.selectedAnswer || 'No response'}</p>
+                      <p><span className="text-[#41484a] dark:text-[#9eb5bd]">Reference:</span> {ans.correctAnswer}</p>
                       {ans.type === 'Short answer' && (
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           <button
@@ -832,7 +862,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                               }
                               setAiGradeSuggestion(res.data);
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-blue-800 text-white text-[11px] font-medium"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#00242b] text-white text-[11px] font-semibold"
                           >
                             <Sparkles className="w-3 h-3" /> Suggest AI Grade
                           </button>
@@ -849,7 +879,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                               addToast('success', 'Approved +1 point and marked submission graded.');
                               setGradingSubmission(null);
                             }}
-                            className="px-2.5 py-1 rounded border border-emerald-600 text-emerald-700 text-[11px] font-medium"
+                            className="px-2.5 py-1 rounded bg-[#86f2e4] text-[#005049] text-[11px] font-semibold"
                           >
                             Approve Full Credit
                           </button>
@@ -858,30 +888,30 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                     </div>
                   ))}
                   {aiGradeSuggestion && (
-                    <div className="rounded-lg bg-white dark:bg-slate-900 p-3 border border-blue-300 text-xs">
-                      <p className="font-semibold">
+                    <div className="rounded-lg bg-white dark:bg-[#0d212b] p-3 text-xs">
+                      <p className="font-semibold text-[#00242b] dark:text-[#eaf1ff]">
                         AI Suggestion: {aiGradeSuggestion.suggestedCorrect ? 'Correct' : 'Partial / Incorrect'} ({Math.round(aiGradeSuggestion.suggestedScoreRatio * 100)}%)
                       </p>
-                      <p className="text-slate-600 dark:text-slate-300 mt-1">{aiGradeSuggestion.feedback}</p>
+                      <p className="text-[#41484a] dark:text-[#9eb5bd] mt-1">{aiGradeSuggestion.feedback}</p>
                     </div>
                   )}
 
                   {/* Respected Faculty Review on Assignment Submission */}
-                  <div className="rounded-lg bg-white dark:bg-slate-900 p-3.5 border border-emerald-200 dark:border-emerald-900 space-y-2.5 text-xs">
-                    <p className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                  <div className="rounded-lg bg-white dark:bg-[#0d212b] p-3.5 space-y-2.5 text-xs">
+                    <p className="font-display font-bold text-[#006a61] dark:text-[#6bd8cb] flex items-center gap-1.5">
                       <MessageSquareText className="w-3.5 h-3.5" />
                       Write Respected Faculty Review
                     </p>
                     <div className="grid sm:grid-cols-2 gap-2.5">
                       <div>
-                        <label htmlFor="assign-fac-rating" className="block text-[11px] font-medium mb-1">
+                        <label htmlFor="assign-fac-rating" className="block text-[11px] font-semibold mb-1">
                           Rating
                         </label>
                         <select
                           id="assign-fac-rating"
                           value={reviewRating}
                           onChange={(e) => setReviewRating(e.target.value as FacultyReviewRating)}
-                          className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5 text-xs"
+                          className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-2.5 py-1.5 text-xs"
                         >
                           {(['Outstanding', 'Commendable', 'Good', 'Satisfactory', 'Needs Attention'] as FacultyReviewRating[]).map((r) => (
                             <option key={r} value={r}>
@@ -892,7 +922,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                       </div>
                     </div>
                     <div>
-                      <label htmlFor="assign-fac-comment" className="block text-[11px] font-medium mb-1">
+                      <label htmlFor="assign-fac-comment" className="block text-[11px] font-semibold mb-1">
                         Faculty Review Comment
                       </label>
                       <textarea
@@ -901,7 +931,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                         value={reviewComment}
                         onChange={(e) => setReviewComment(e.target.value)}
                         placeholder="Share constructive feedback on accuracy, pacing, and weak sections..."
-                        className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2 text-xs"
+                        className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] p-2 text-xs"
                       />
                     </div>
                     <button
@@ -933,7 +963,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                         addToast('success', 'Saved Respected Faculty Review.');
                         setGradingSubmission(null);
                       }}
-                      className="px-3.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
+                      className="px-3.5 py-1.5 rounded-lg bg-[#006a61] text-white text-xs font-semibold hover:bg-[#005049]"
                     >
                       Save Respected Faculty Review
                     </button>
@@ -942,7 +972,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
               )}
             </>
           ) : (
-            <p className="text-sm text-slate-500">Select an assignment to view submissions.</p>
+            <p className="text-sm text-[#41484a] dark:text-[#9eb5bd]">Select an assignment to view submissions.</p>
           )}
         </div>
       </div>

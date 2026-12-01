@@ -7,28 +7,34 @@ export const ToastContainer: React.FC = () => {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
+    <div className="fixed bottom-20 lg:bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0">
       {toasts.map((toast) => (
         <div
           key={toast.id}
           role="status"
-          className={`pointer-events-auto flex items-start gap-3 rounded-lg border px-4 py-3 text-sm shadow-sm bg-white dark:bg-slate-900 ${
+          className={`pointer-events-auto flex items-start gap-3 rounded-xl px-4 py-3 text-sm shadow-[0_8px_24px_rgba(0,36,43,0.12)] ${
             toast.type === 'success'
-              ? 'border-emerald-300 dark:border-emerald-800 text-slate-900 dark:text-slate-100'
+              ? 'bg-[#00242b] text-white dark:bg-[#0e3a43]'
               : toast.type === 'error'
-                ? 'border-red-300 dark:border-red-800 text-slate-900 dark:text-slate-100'
-                : 'border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100'
+                ? 'bg-[#ffdad6] text-[#93000a] dark:bg-[#4a1216] dark:text-[#ffdad6]'
+                : 'bg-white dark:bg-[#0d212b] text-[#0b1c30] dark:text-[#eaf1ff]'
           }`}
         >
-          {toast.type === 'success' && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />}
-          {toast.type === 'error' && <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />}
-          {toast.type === 'info' && <Info className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />}
-          <span className="flex-1 text-xs sm:text-sm">{toast.text}</span>
+          {toast.type === 'success' && <CheckCircle2 className="w-4 h-4 text-[#6bd8cb] shrink-0 mt-0.5" />}
+          {toast.type === 'error' && <AlertCircle className="w-4 h-4 text-[#ba1a1a] dark:text-[#ffb4ab] shrink-0 mt-0.5" />}
+          {toast.type === 'info' && <Info className="w-4 h-4 text-[#006a61] dark:text-[#6bd8cb] shrink-0 mt-0.5" />}
+          <span className="flex-1 text-xs sm:text-sm font-medium">{toast.text}</span>
           <button
             type="button"
             aria-label="Dismiss notification"
             onClick={() => removeToast(toast.id)}
-            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+            className={`transition-colors ${
+              toast.type === 'success'
+                ? 'text-[#a5cdd8] hover:text-white'
+                : toast.type === 'error'
+                  ? 'text-[#93000a]/70 hover:text-[#93000a] dark:text-[#ffdad6]/70'
+                  : 'text-[#71787a] hover:text-[#0b1c30] dark:hover:text-white'
+            }`}
           >
             <X className="w-4 h-4" />
           </button>

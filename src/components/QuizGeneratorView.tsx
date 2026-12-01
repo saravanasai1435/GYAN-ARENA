@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import mammoth from 'mammoth';
 import { ref, uploadBytes } from 'firebase/storage';
-import { BookOpen, FileUp, Sparkles } from 'lucide-react';
+import { BookOpen, FileUp, Layers, Sparkles } from 'lucide-react';
 import { storage } from '../firebase';
 import { useApp } from '../context/AppContext';
 import type {
@@ -316,20 +316,25 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold">AI Quiz & Study Studio</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="font-display text-[11px] font-bold uppercase tracking-wider text-[#006a61] dark:text-[#6bd8cb]">
+            Adaptive Question Engine
+          </p>
+          <h1 className="font-display text-2xl font-bold text-[#00242b] dark:text-[#eaf1ff]">
+            AI Quiz &amp; Study Studio
+          </h1>
+          <p className="text-sm text-[#41484a] dark:text-[#9eb5bd]">
             Upload notes or images to synthesize tagged Bloom&apos;s taxonomy quizzes and concise chapter summaries.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#e5eeff] dark:bg-[#102a36] self-start shadow-xs">
           <button
             type="button"
             onClick={() => setStudioMode('quiz')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`px-3.5 py-2 rounded-lg text-xs font-display font-semibold transition-all whitespace-nowrap ${
               studioMode === 'quiz'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400'
+                ? 'bg-white dark:bg-[#0d212b] text-[#00242b] dark:text-[#eaf1ff] shadow-xs'
+                : 'text-[#41484a] dark:text-[#9eb5bd] hover:text-[#00242b] dark:hover:text-[#eaf1ff]'
             }`}
           >
             Quiz Generator
@@ -337,34 +342,36 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
           <button
             type="button"
             onClick={() => setStudioMode('summary')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`px-3.5 py-2 rounded-lg text-xs font-display font-semibold transition-all whitespace-nowrap ${
               studioMode === 'summary'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400'
+                ? 'bg-white dark:bg-[#0d212b] text-[#00242b] dark:text-[#eaf1ff] shadow-xs'
+                : 'text-[#41484a] dark:text-[#9eb5bd] hover:text-[#00242b] dark:hover:text-[#eaf1ff]'
             }`}
           >
-            Summary & Key Points
+            Summary &amp; Key Points
           </button>
         </div>
       </div>
 
       {error && (
-        <div role="alert" className="rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs text-red-800 dark:text-red-200">
+        <div role="alert" className="rounded-lg bg-[#ffdad6] dark:bg-[#93000a]/40 px-4 py-3 text-xs font-medium text-[#93000a] dark:text-[#ffdad6]">
           {error}
         </div>
       )}
 
       <div className="grid lg:grid-cols-12 gap-6">
         {/* Source Material Column */}
-        <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
+        <div className="lg:col-span-5 rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-base font-semibold">1. Study Material</h2>
+            <h2 className="font-display text-base font-bold text-[#00242b] dark:text-[#eaf1ff]">
+              1. Study Material
+            </h2>
             <div className="flex items-center gap-3">
               {accessibleDocs.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setShowTeacherDocPicker((s) => !s)}
-                  className="text-xs font-medium text-blue-800 dark:text-blue-400 hover:underline"
+                  className="text-xs font-semibold text-[#006a61] dark:text-[#6bd8cb] hover:underline"
                 >
                   {showTeacherDocPicker ? 'Hide Teacher Docs' : 'Pick Teacher Doc Topics'}
                 </button>
@@ -377,7 +384,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                   setFileData(undefined);
                   setActiveDocMeta(null);
                 }}
-                className="text-xs font-medium text-blue-800 dark:text-blue-400 hover:underline"
+                className="text-xs font-semibold text-[#006a61] dark:text-[#6bd8cb] hover:underline"
               >
                 Load Sample Notes
               </button>
@@ -385,9 +392,9 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
           </div>
 
           {showTeacherDocPicker && pickedDoc && (
-            <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/40 dark:bg-blue-950/20 p-3.5 space-y-2.5 text-xs">
+            <div className="rounded-xl bg-[#eff4ff] dark:bg-[#102a36] p-3.5 space-y-2.5 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-blue-900 dark:text-blue-200">
+                <span className="font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">
                   Teacher-Uploaded Topic Library (Unlimited Quizzes)
                 </span>
               </div>
@@ -398,7 +405,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                   setPickedDocId(e.target.value);
                   setPickedTopicIds([]);
                 }}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1.5"
+                className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-white dark:bg-[#0d212b] px-2.5 py-2 text-[#00242b] dark:text-[#eaf1ff]"
               >
                 {accessibleDocs.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -418,10 +425,10 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                           active ? prev.filter((id) => id !== tp.id) : [...prev, tp.id]
                         )
                       }
-                      className={`px-2.5 py-1 rounded border text-[11px] ${
+                      className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors ${
                         active
-                          ? 'border-blue-800 bg-blue-800 text-white font-medium'
-                          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
+                          ? 'bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26]'
+                          : 'bg-white dark:bg-[#0d212b] text-[#41484a] dark:text-[#9eb5bd]'
                       }`}
                     >
                       #{tp.order} {tp.title}
@@ -453,20 +460,22 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                   setShowTeacherDocPicker(false);
                   addToast('info', `Loaded ${selectedTopics.length} topic(s) from "${pickedDoc.title}".`);
                 }}
-                className="px-3 py-1.5 rounded-lg bg-blue-800 text-white font-semibold hover:bg-blue-900"
+                className="px-3.5 py-2 rounded-lg bg-[#006a61] text-white font-semibold hover:bg-[#005049] transition-colors"
               >
                 Load Selected Topics into Studio
               </button>
             </div>
           )}
 
-          <label className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-5 text-center cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-            <FileUp className="w-6 h-6 text-blue-700 mb-2" />
-            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+          <label className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] p-5 text-center cursor-pointer hover:bg-[#e5eeff] dark:hover:bg-[#163645] transition-colors">
+            <span className="w-11 h-11 rounded-full bg-[#0e3a43] text-[#c0e9f5] flex items-center justify-center mb-2.5">
+              <FileUp className="w-5 h-5" />
+            </span>
+            <span className="text-xs font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">
               {uploadedFileName || 'Upload PDF, DOCX, TXT, PNG, or JPG (max 20 MB)'}
             </span>
-            <span className="text-[11px] text-slate-500 mt-1">
-              Images & PDFs are processed via NVIDIA NIM & OpenRouter document/vision AI
+            <span className="text-[11px] text-[#41484a] dark:text-[#9eb5bd] mt-1">
+              Images &amp; PDFs are processed via document &amp; vision AI
             </span>
             <input
               type="file"
@@ -477,7 +486,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
           </label>
 
           <div>
-            <label htmlFor="study-text" className="block text-xs font-medium mb-1.5">
+            <label htmlFor="study-text" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1.5">
               Or paste study material / chapter notes
             </label>
             <textarea
@@ -486,27 +495,31 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
               value={sourceText}
               onChange={(e) => setSourceText(e.target.value)}
               placeholder="Paste textbook paragraphs, lecture transcripts, or revision bullets..."
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-xs leading-relaxed"
+              className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] p-3 text-xs leading-relaxed text-[#00242b] dark:text-[#eaf1ff]"
             />
           </div>
         </div>
 
         {/* Parameters / Summary Column */}
-        <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-5">
+        <div className="lg:col-span-7 rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-5 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
           {studioMode === 'quiz' ? (
             <form onSubmit={handleGenerateQuiz} className="space-y-4">
-              <h2 className="font-display text-base font-semibold">2. Quiz Parameters & Analytics Tags</h2>
+              <h2 className="font-display text-base font-bold text-[#00242b] dark:text-[#eaf1ff]">
+                2. Quiz Parameters &amp; Analytics Tags
+              </h2>
 
               <div className="grid sm:grid-cols-3 gap-3">
                 <div>
-                  <label htmlFor="qp-subject" className="block text-xs font-medium mb-1">Subject</label>
+                  <label htmlFor="qp-subject" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Subject
+                  </label>
                   <input
                     id="qp-subject"
                     list="subject-options"
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     required
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]"
                   />
                   <datalist id="subject-options">
                     {availableSubjects.map((s) => (
@@ -515,14 +528,16 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                   </datalist>
                 </div>
                 <div>
-                  <label htmlFor="qp-chapter" className="block text-xs font-medium mb-1">Chapter</label>
+                  <label htmlFor="qp-chapter" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Chapter
+                  </label>
                   <input
                     id="qp-chapter"
                     list="chapter-options"
                     value={chapter}
                     onChange={(e) => setChapter(e.target.value)}
                     required
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]"
                   />
                   <datalist id="chapter-options">
                     {availableChapters.map((c) => (
@@ -531,21 +546,25 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                   </datalist>
                 </div>
                 <div>
-                  <label htmlFor="qp-topic" className="block text-xs font-medium mb-1">Topic Focus</label>
+                  <label htmlFor="qp-topic" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Topic Focus
+                  </label>
                   <input
                     id="qp-topic"
                     type="text"
                     value={topic}
                     onChange={(e) => setTopic(e.target.value)}
                     placeholder="Optional specific topic"
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]"
                   />
                 </div>
               </div>
 
               <div className="grid sm:grid-cols-4 gap-3">
                 <div>
-                  <label htmlFor="qp-count" className="block text-xs font-medium mb-1">Questions (5–50)</label>
+                  <label htmlFor="qp-count" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Questions (5–50)
+                  </label>
                   <input
                     id="qp-count"
                     type="number"
@@ -553,16 +572,18 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                     max={50}
                     value={numQuestions}
                     onChange={(e) => setNumQuestions(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs font-mono text-[#00242b] dark:text-[#eaf1ff]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="qp-diff" className="block text-xs font-medium mb-1">Difficulty</label>
+                  <label htmlFor="qp-diff" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Difficulty
+                  </label>
                   <select
                     id="qp-diff"
                     value={difficulty}
                     onChange={(e) => setDifficulty(e.target.value as QuizDifficultyParam)}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]"
                   >
                     <option value="Easy">Easy</option>
                     <option value="Medium">Medium</option>
@@ -571,12 +592,14 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="qp-bloom" className="block text-xs font-medium mb-1">Bloom Level</label>
+                  <label htmlFor="qp-bloom" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Bloom Level
+                  </label>
                   <select
                     id="qp-bloom"
                     value={bloomLevel}
                     onChange={(e) => setBloomLevel(e.target.value as BloomLevel)}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]"
                   >
                     <option value="Remember">Remember</option>
                     <option value="Understand">Understand</option>
@@ -586,12 +609,14 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="qp-lang" className="block text-xs font-medium mb-1">Quiz Language</label>
+                  <label htmlFor="qp-lang" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Quiz Language
+                  </label>
                   <select
                     id="qp-lang"
                     value={language}
                     onChange={(e) => setLanguage(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]"
                   >
                     <option value="English">English</option>
                     <option value="Hindi">Hindi</option>
@@ -603,7 +628,9 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
               </div>
 
               <div>
-                <p className="text-xs font-medium mb-1.5">Question Types</p>
+                <p className="font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1.5">
+                  Question Types
+                </p>
                 <div className="flex flex-wrap gap-2">
                   {ALL_TYPES.map((qType) => {
                     const active = questionTypes.includes(qType);
@@ -612,10 +639,10 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                         key={qType}
                         type="button"
                         onClick={() => toggleType(qType)}
-                        className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                        className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-colors ${
                           active
-                            ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 text-blue-900 dark:text-blue-200'
-                            : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                            ? 'bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26]'
+                            : 'bg-[#eff4ff] dark:bg-[#102a36] text-[#41484a] dark:text-[#9eb5bd] hover:bg-[#e5eeff] dark:hover:bg-[#163645]'
                         }`}
                       >
                         {qType}
@@ -628,11 +655,12 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
               {(() => {
                 const counts = computeProgressiveStageCounts(Math.max(5, Math.min(50, Number(numQuestions) || 5)));
                 return (
-                  <div className="rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 px-3.5 py-2.5 text-[11px] space-y-1">
-                    <p className="font-semibold text-blue-900 dark:text-blue-200">
+                  <div className="rounded-xl bg-[#e5eeff] dark:bg-[#102a36] px-4 py-3 text-[11px] space-y-1">
+                    <p className="font-display font-bold text-[#00242b] dark:text-[#eaf1ff] flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-[#006a61] dark:text-[#6bd8cb]" />
                       Progressive 3-Stage Question Order (Active for {difficulty} Difficulty)
                     </p>
-                    <p className="text-slate-600 dark:text-slate-300">
+                    <p className="text-[#41484a] dark:text-[#9eb5bd]">
                       1. Understanding ({counts.understanding} Qs) → 2. Applicative ({counts.applicative} Qs) → 3. Capability Hard Check ({counts.capability} Qs). Answers stay hidden until submitted.
                     </p>
                   </div>
@@ -641,12 +669,14 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
 
               <div className="grid sm:grid-cols-3 gap-3 pt-1">
                 <div>
-                  <label htmlFor="qp-timer-mode" className="block text-xs font-medium mb-1">Timer</label>
+                  <label htmlFor="qp-timer-mode" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Timer
+                  </label>
                   <select
                     id="qp-timer-mode"
                     value={timerMode}
                     onChange={(e) => setTimerMode(e.target.value as QuizParams['timerMode'])}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]"
                   >
                     <option value="total">Total Exam Timer</option>
                     <option value="per_question">Per Question Timer</option>
@@ -654,7 +684,9 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="qp-timer-sec" className="block text-xs font-medium mb-1">Seconds</label>
+                  <label htmlFor="qp-timer-sec" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Seconds
+                  </label>
                   <input
                     id="qp-timer-sec"
                     type="number"
@@ -663,16 +695,18 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                     disabled={timerMode === 'none'}
                     value={timerSeconds}
                     onChange={(e) => setTimerSeconds(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono disabled:opacity-50"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs font-mono text-[#00242b] dark:text-[#eaf1ff] disabled:opacity-50"
                   />
                 </div>
                 <div>
-                  <label htmlFor="qp-mode" className="block text-xs font-medium mb-1">Launch Mode</label>
+                  <label htmlFor="qp-mode" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                    Launch Mode
+                  </label>
                   <select
                     id="qp-mode"
                     value={playMode}
                     onChange={(e) => setPlayMode(e.target.value as 'exam' | 'practice')}
-                    className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                    className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]"
                   >
                     <option value="practice">Practice (Untimed)</option>
                     <option value="exam">Exam (Timed + Palette)</option>
@@ -681,18 +715,20 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
               </div>
 
               <div className="flex items-center gap-4 pt-1">
-                <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-[#00242b] dark:text-[#eaf1ff] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={negativeMarking}
                     onChange={(e) => setNegativeMarking(e.target.checked)}
-                    className="rounded border-slate-300"
+                    className="rounded border-[#c1c8ca]"
                   />
                   Negative marking
                 </label>
                 {negativeMarking && (
                   <div className="flex items-center gap-2">
-                    <label htmlFor="qp-neg-val" className="text-xs text-slate-500">Penalty per wrong:</label>
+                    <label htmlFor="qp-neg-val" className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
+                      Penalty per wrong:
+                    </label>
                     <input
                       id="qp-neg-val"
                       type="number"
@@ -701,7 +737,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
                       max="1"
                       value={negativeValue}
                       onChange={(e) => setNegativeValue(Number(e.target.value))}
-                      className="w-20 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2 py-1 text-xs font-mono"
+                      className="w-20 rounded border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-2 py-1 text-xs font-mono text-[#00242b] dark:text-[#eaf1ff]"
                     />
                   </div>
                 )}
@@ -710,7 +746,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
               <button
                 type="submit"
                 disabled={generating}
-                className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-blue-800 text-white text-sm font-semibold hover:bg-blue-900 disabled:opacity-60 transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-sm font-display font-semibold hover:bg-[#0e3a43] dark:hover:bg-[#86f2e4] disabled:opacity-60 transition-colors shadow-xs"
               >
                 <Sparkles className="w-4 h-4" />
                 {generating ? 'Synthesizing tagged questions with AI...' : 'Generate Quiz & Launch'}
@@ -718,32 +754,38 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
             </form>
           ) : (
             <div className="space-y-4">
-              <h2 className="font-display text-base font-semibold">2. AI Chapter Summary & Key Points</h2>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
+              <h2 className="font-display text-base font-bold text-[#00242b] dark:text-[#eaf1ff]">
+                2. AI Chapter Summary &amp; Key Points
+              </h2>
+              <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
                 Extract a structured summary and high-yield revision bullets directly from your uploaded material.
               </p>
               <button
                 type="button"
                 disabled={generating}
                 onClick={handleGenerateSummary}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-800 text-white text-sm font-semibold hover:bg-blue-900 disabled:opacity-60"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-sm font-display font-semibold hover:bg-[#0e3a43] dark:hover:bg-[#86f2e4] disabled:opacity-60 transition-colors"
               >
                 <BookOpen className="w-4 h-4" />
                 {generating ? 'Extracting summary & key points...' : 'Generate Summary & Key Points'}
               </button>
 
               {summaryResult && (
-                <div className="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
-                  <div>
-                    <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Summary</h3>
-                    <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed">{summaryResult.summary}</p>
+                <div className="space-y-4 pt-3 border-t border-[#e5eeff] dark:border-[#163645]">
+                  <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-4">
+                    <h3 className="font-display text-[11px] font-bold text-[#006a61] dark:text-[#6bd8cb] uppercase tracking-wider mb-1">
+                      Summary
+                    </h3>
+                    <p className="text-sm text-[#0b1c30] dark:text-[#eaf1ff] leading-relaxed">{summaryResult.summary}</p>
                   </div>
-                  <div>
-                    <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Key Points</h3>
-                    <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                  <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-4">
+                    <h3 className="font-display text-[11px] font-bold text-[#006a61] dark:text-[#6bd8cb] uppercase tracking-wider mb-1.5">
+                      Key Points
+                    </h3>
+                    <ul className="space-y-1.5 text-xs text-[#0b1c30] dark:text-[#eaf1ff]">
                       {summaryResult.keyPoints?.map((kp, i) => (
                         <li key={i} className="flex items-start gap-2">
-                          <BookOpen className="w-3.5 h-3.5 text-blue-700 shrink-0 mt-0.5" />
+                          <BookOpen className="w-3.5 h-3.5 text-[#006a61] dark:text-[#6bd8cb] shrink-0 mt-0.5" />
                           <span>{kp}</span>
                         </li>
                       ))}

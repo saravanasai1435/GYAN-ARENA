@@ -86,7 +86,6 @@ export const BattleRoomView: React.FC = () => {
     };
   }, []);
 
-  // Countdown ticker synchronized to server questionStartedAt
   useEffect(() => {
     if (!roomState || roomState.status !== 'active' || roomState.questionClosed) return;
     const interval = setInterval(() => {
@@ -96,7 +95,6 @@ export const BattleRoomView: React.FC = () => {
     return () => clearInterval(interval);
   }, [roomState]);
 
-  // Save finished battle to user profile & institute analytics once using real answers
   useEffect(() => {
     if (!roomState || roomState.status !== 'finished' || !currentUser) return;
     if (recordedBattleRef.current === roomState.id) return;
@@ -151,7 +149,7 @@ export const BattleRoomView: React.FC = () => {
     wsRef.current?.close();
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const displayName = encodeURIComponent(currentUser.displayName || currentUser.fullName);
-    const avatar = encodeURIComponent(currentUser.avatarColor || '#1E40AF');
+    const avatar = encodeURIComponent(currentUser.avatarColor || '#006a61');
     const ws = new WebSocket(
       `${proto}//${window.location.host}/ws/battle?code=${code}&userId=${encodeURIComponent(currentUser.uid)}&displayName=${displayName}&avatarColor=${avatar}`
     );
@@ -196,7 +194,7 @@ export const BattleRoomView: React.FC = () => {
         quiz,
         hostId: currentUser.uid,
         hostName: currentUser.displayName || currentUser.fullName,
-        hostAvatar: currentUser.avatarColor || '#1E40AF',
+        hostAvatar: currentUser.avatarColor || '#006a61',
         instituteId: institute.id,
         maxPlayers,
         isClassBattle,
@@ -274,13 +272,15 @@ export const BattleRoomView: React.FC = () => {
       });
 
       return (
-        <div className="space-y-8">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-6">
+          <div className="rounded-xl bg-white dark:bg-[#0d212b] p-5 sm:p-6 shadow-[0_1px_8px_rgba(0,0,0,0.04)] flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
+              <p className="font-display text-xs font-bold uppercase tracking-wider text-[#db8c00]">
                 Battle Complete · Room {roomState.code} · {didWin ? 'Victory (+150 Win Bonus)' : `Rank #${myRank || 1}`} · +{battleXpEarned} XP
               </p>
-              <h1 className="font-display text-2xl font-bold mt-1">Final Podium — {roomState.quizTitle}</h1>
+              <h1 className="font-display text-2xl font-bold text-[#00242b] dark:text-[#eaf1ff] mt-0.5">
+                Final Podium — {roomState.quizTitle}
+              </h1>
             </div>
             <button
               type="button"
@@ -288,7 +288,7 @@ export const BattleRoomView: React.FC = () => {
                 wsRef.current?.close();
                 setRoomState(null);
               }}
-              className="px-4 py-2 rounded-lg bg-blue-800 text-white text-xs font-semibold"
+              className="px-4 py-2 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-xs font-semibold"
             >
               Exit Arena
             </button>
@@ -298,34 +298,38 @@ export const BattleRoomView: React.FC = () => {
             {podium.map((player, idx) => (
               <div
                 key={player.userId}
-                className={`rounded-2xl border p-6 text-center space-y-2 ${
+                className={`rounded-2xl p-6 text-center space-y-2 shadow-[0_1px_8px_rgba(0,0,0,0.04)] ${
                   idx === 0
-                    ? 'border-amber-400 bg-amber-50/50 dark:bg-amber-950/20 sm:order-2'
+                    ? 'bg-[#ffddb8]/45 dark:bg-[#4d2e00]/35 ring-1 ring-[#db8c00]/40 sm:order-2'
                     : idx === 1
-                      ? 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 sm:order-1'
-                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 sm:order-3'
+                      ? 'bg-white dark:bg-[#0d212b] sm:order-1'
+                      : 'bg-white dark:bg-[#0d212b] sm:order-3'
                 }`}
               >
-                <Crown className={`w-6 h-6 mx-auto ${idx === 0 ? 'text-amber-500' : 'text-slate-400'}`} />
-                <p className="text-xs font-mono uppercase text-slate-500">Rank #{idx + 1}</p>
-                <p className="font-display text-lg font-bold">{player.displayName}</p>
-                <p className="font-mono text-2xl font-bold text-blue-800 dark:text-blue-400 tabular-nums">
+                <Crown className={`w-6 h-6 mx-auto ${idx === 0 ? 'text-[#db8c00]' : 'text-[#71787a]'}`} />
+                <p className="text-xs font-mono uppercase text-[#41484a] dark:text-[#9eb5bd]">Rank #{idx + 1}</p>
+                <p className="font-display text-lg font-bold text-[#00242b] dark:text-[#eaf1ff]">{player.displayName}</p>
+                <p className="font-mono text-2xl font-bold text-[#006a61] dark:text-[#6bd8cb] tabular-nums">
                   {player.score} pts
                 </p>
               </div>
             ))}
           </div>
 
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6">
-            <h2 className="font-display text-base font-semibold mb-3">Full Standings (Saved to Analytics)</h2>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="rounded-xl bg-white dark:bg-[#0d212b] p-6 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+            <h2 className="font-display text-base font-bold text-[#00242b] dark:text-[#eaf1ff] mb-3">
+              Full Standings (Saved to Analytics)
+            </h2>
+            <div className="divide-y divide-[#eff4ff] dark:divide-[#102a36]">
               {roomState.players.map((p, idx) => (
                 <div key={p.userId} className="py-2.5 flex items-center justify-between text-sm">
-                  <span>
+                  <span className="text-[#00242b] dark:text-[#eaf1ff]">
                     <strong className="font-mono mr-2">#{idx + 1}</strong>
-                    {p.displayName} {!p.connected && <span className="text-xs text-slate-400">(left)</span>}
+                    {p.displayName} {!p.connected && <span className="text-xs text-[#71787a]">(left)</span>}
                   </span>
-                  <span className="font-mono font-bold tabular-nums">{p.score} pts</span>
+                  <span className="font-mono font-bold text-[#006a61] dark:text-[#6bd8cb] tabular-nums">
+                    {p.score} pts
+                  </span>
                 </div>
               ))}
             </div>
@@ -339,10 +343,10 @@ export const BattleRoomView: React.FC = () => {
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <p className="text-xs font-medium text-blue-800 dark:text-blue-400">
+              <p className="font-display text-xs font-bold uppercase tracking-wider text-[#006a61] dark:text-[#6bd8cb]">
                 {roomState.isClassBattle ? 'Official Class Battle Lobby' : 'Peer Battle Lobby'}
               </p>
-              <h1 className="font-display text-2xl font-bold">{roomState.quizTitle}</h1>
+              <h1 className="font-display text-2xl font-bold text-[#00242b] dark:text-[#eaf1ff]">{roomState.quizTitle}</h1>
             </div>
             <button
               type="button"
@@ -350,30 +354,30 @@ export const BattleRoomView: React.FC = () => {
                 wsRef.current?.close();
                 setRoomState(null);
               }}
-              className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
+              className="px-3.5 py-2 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] text-xs font-semibold"
             >
               Leave Lobby
             </button>
           </div>
 
           <div className="grid lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 flex items-center gap-5">
+            <div className="lg:col-span-5 rounded-xl bg-white dark:bg-[#0d212b] p-6 flex items-center gap-5 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
               <QRCodeBox
                 value={`${window.location.origin}/?battle=${roomState.code}`}
                 size={110}
                 label={`Battle Room ${roomState.code}`}
               />
               <div className="space-y-2">
-                <p className="text-xs text-slate-500">Room Code</p>
-                <p className="font-mono text-3xl font-bold tracking-widest">{roomState.code}</p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">Room Code</p>
+                <p className="font-mono text-3xl font-bold tracking-widest text-[#00242b] dark:text-[#eaf1ff]">{roomState.code}</p>
+                <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
                   {roomState.players.length} / {roomState.maxPlayers} players · {roomState.totalQuestions} questions
                 </p>
                 {isHost && (
                   <button
                     type="button"
                     onClick={() => sendWs({ type: 'battle:start' })}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#006a61] text-white text-xs font-semibold hover:bg-[#005049]"
                   >
                     <Play className="w-4 h-4" />
                     Start Battle Now
@@ -382,14 +386,14 @@ export const BattleRoomView: React.FC = () => {
               </div>
             </div>
 
-            <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-3">
-              <h2 className="font-display text-base font-semibold flex items-center gap-2">
-                <Users className="w-4 h-4 text-blue-700" />
+            <div className="lg:col-span-7 rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-3 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+              <h2 className="font-display text-base font-bold text-[#00242b] dark:text-[#eaf1ff] flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#006a61] dark:text-[#6bd8cb]" />
                 Live Players ({roomState.players.length})
               </h2>
               <div className="grid sm:grid-cols-2 gap-2.5">
                 {roomState.players.map((p) => (
-                  <div key={p.userId} className="flex items-center gap-3 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
+                  <div key={p.userId} className="flex items-center gap-3 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2">
                     <div
                       style={{ backgroundColor: p.avatarColor }}
                       className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-bold"
@@ -397,8 +401,8 @@ export const BattleRoomView: React.FC = () => {
                       {p.displayName.slice(0, 2).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold truncate">{p.displayName}</p>
-                      <p className="text-[10px] text-slate-500">
+                      <p className="text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] truncate">{p.displayName}</p>
+                      <p className="text-[10px] text-[#41484a] dark:text-[#9eb5bd]">
                         {p.userId === roomState.hostId ? 'Host' : p.connected ? 'Ready' : 'Disconnected'}
                       </p>
                     </div>
@@ -417,22 +421,22 @@ export const BattleRoomView: React.FC = () => {
 
     return (
       <div className="space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-xl bg-white dark:bg-[#0d212b] p-4 sm:p-5 shadow-[0_1px_8px_rgba(0,0,0,0.04)] flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
               Room {roomState.code} · Question {roomState.currentQuestionIndex + 1} of {roomState.totalQuestions}
             </p>
-            <h1 className="font-display text-xl font-bold">{roomState.quizTitle}</h1>
+            <h1 className="font-display text-xl font-bold text-[#00242b] dark:text-[#eaf1ff]">{roomState.quizTitle}</h1>
           </div>
           <div className="flex items-center gap-3">
-            <span className="font-mono text-lg font-bold px-3.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 tabular-nums">
+            <span className="font-mono text-lg font-bold px-3.5 py-1.5 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] tabular-nums">
               {roomState.questionClosed ? 'Closed' : `${timeLeftSec}s`}
             </span>
             {isHost && (
               <button
                 type="button"
                 onClick={() => sendWs({ type: 'battle:next' })}
-                className="px-4 py-2 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900"
+                className="px-4 py-2 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-xs font-semibold"
               >
                 {roomState.questionClosed ? 'Next Question' : 'Close Question Now'}
               </button>
@@ -441,11 +445,11 @@ export const BattleRoomView: React.FC = () => {
         </div>
 
         <div className="grid lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-5">
+          <div className="lg:col-span-8 rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-5 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
             {q && (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs font-semibold text-[#41484a] dark:text-[#9eb5bd]">
                     {q.subject} · {q.chapter} · {q.difficulty}
                   </span>
                   <div className="flex items-center gap-2">
@@ -456,9 +460,9 @@ export const BattleRoomView: React.FC = () => {
                         setUsed5050(true);
                         sendWs({ type: 'battle:use_5050' });
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-300 dark:border-slate-700 text-xs font-medium disabled:opacity-40"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] text-xs font-semibold disabled:opacity-40"
                     >
-                      <Shield className="w-3.5 h-3.5 text-blue-700" /> 50/50
+                      <Shield className="w-3.5 h-3.5 text-[#006a61] dark:text-[#6bd8cb]" /> 50/50
                     </button>
                     <button
                       type="button"
@@ -468,16 +472,16 @@ export const BattleRoomView: React.FC = () => {
                         setDoubleNext(true);
                         addToast('info', '2x Double Points armed for this question!');
                       }}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border text-xs font-medium disabled:opacity-40 ${
-                        doubleNext ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/30 text-amber-800' : 'border-slate-300 dark:border-slate-700'
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold disabled:opacity-40 ${
+                        doubleNext ? 'bg-[#ffddb8] text-[#653e00]' : 'bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff]'
                       }`}
                     >
-                      <Zap className="w-3.5 h-3.5 text-amber-600" /> 2x Points
+                      <Zap className="w-3.5 h-3.5 text-[#db8c00]" /> 2x Points
                     </button>
                   </div>
                 </div>
 
-                <h2 className="font-display text-lg font-semibold">{q.question}</h2>
+                <h2 className="font-display text-lg font-bold text-[#00242b] dark:text-[#eaf1ff]">{q.question}</h2>
 
                 {q.options.length > 0 ? (
                   <div className="grid sm:grid-cols-2 gap-3">
@@ -498,14 +502,14 @@ export const BattleRoomView: React.FC = () => {
                             };
                             sendWs({ type: 'battle:answer', answer: opt, doublePoints: doubleNext });
                           }}
-                          className={`text-left px-4 py-3.5 rounded-xl border text-sm transition-colors ${
+                          className={`text-left px-4 py-3.5 rounded-xl text-sm transition-all ${
                             eliminated
-                              ? 'opacity-25 line-through'
+                              ? 'opacity-25 line-through bg-[#eff4ff] dark:bg-[#102a36]'
                               : isCorrectOpt
-                                ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 font-semibold'
+                                ? 'bg-[#86f2e4]/45 dark:bg-[#005049]/60 font-semibold text-[#005049] dark:text-[#86f2e4]'
                                 : isChosen
-                                  ? 'border-blue-800 bg-blue-50 dark:bg-blue-950/40 font-semibold'
-                                  : 'border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50'
+                                  ? 'bg-[#e5eeff] dark:bg-[#163645] ring-2 ring-[#006a61] font-semibold text-[#00242b] dark:text-[#eaf1ff]'
+                                  : 'bg-[#eff4ff] dark:bg-[#102a36] hover:bg-[#e5eeff] dark:hover:bg-[#163645]'
                           }`}
                         >
                           {opt}
@@ -521,7 +525,7 @@ export const BattleRoomView: React.FC = () => {
                       value={selectedAnswer}
                       onChange={(e) => setSelectedAnswer(e.target.value)}
                       placeholder="Type your answer..."
-                      className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+                      className="flex-1 rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-sm"
                     />
                     <button
                       type="button"
@@ -533,7 +537,7 @@ export const BattleRoomView: React.FC = () => {
                         };
                         sendWs({ type: 'battle:answer', answer: selectedAnswer, doublePoints: doubleNext });
                       }}
-                      className="px-4 py-2 rounded-lg bg-blue-800 text-white text-xs font-semibold disabled:opacity-50"
+                      className="px-4 py-2 rounded-lg bg-[#00242b] text-white text-xs font-semibold disabled:opacity-50"
                     >
                       Lock In
                     </button>
@@ -541,28 +545,28 @@ export const BattleRoomView: React.FC = () => {
                 )}
 
                 {roomState.questionClosed && q.correctAnswer && (
-                  <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-4 text-xs space-y-1">
-                    <p className="font-semibold text-emerald-700 dark:text-emerald-400">
+                  <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-4 text-xs space-y-1">
+                    <p className="font-semibold text-[#006a61] dark:text-[#6bd8cb]">
                       Correct Answer: {q.correctAnswer}
                     </p>
-                    <p className="text-slate-600 dark:text-slate-300">{q.explanation}</p>
+                    <p className="text-[#41484a] dark:text-[#9eb5bd]">{q.explanation}</p>
                   </div>
                 )}
               </>
             )}
           </div>
 
-          <aside className="lg:col-span-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
-            <h3 className="font-display text-sm font-semibold">Live Leaderboard</h3>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <aside className="lg:col-span-4 rounded-xl bg-white dark:bg-[#0d212b] p-5 space-y-3 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+            <h3 className="font-display text-sm font-bold text-[#00242b] dark:text-[#eaf1ff]">Live Leaderboard</h3>
+            <div className="divide-y divide-[#eff4ff] dark:divide-[#102a36]">
               {roomState.players.map((p, idx) => (
                 <div key={p.userId} className="py-2 flex items-center justify-between gap-2 text-xs">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-mono font-bold w-5">#{idx + 1}</span>
-                    <span className="truncate font-medium">{p.displayName}</span>
-                    {!p.connected && <span className="text-[10px] text-slate-400">(left)</span>}
+                    <span className="font-mono font-bold w-5 text-[#00242b] dark:text-[#eaf1ff]">#{idx + 1}</span>
+                    <span className="truncate font-semibold text-[#00242b] dark:text-[#eaf1ff]">{p.displayName}</span>
+                    {!p.connected && <span className="text-[10px] text-[#71787a]">(left)</span>}
                   </div>
-                  <div className="font-mono font-bold tabular-nums shrink-0">
+                  <div className="font-mono font-bold text-[#006a61] dark:text-[#6bd8cb] tabular-nums shrink-0">
                     {p.score}
                     {roomState.questionClosed && p.lastPointsEarned > 0 && (
                       <span className="text-emerald-600 ml-1">+{p.lastPointsEarned}</span>
@@ -578,27 +582,32 @@ export const BattleRoomView: React.FC = () => {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold">Live Battle Rooms</h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          Compete in real-time synchronized quizzes with speed-bonus scoring, 50/50 & 2x power-ups, and live podiums.
+        <p className="font-display text-[11px] font-bold uppercase tracking-wider text-[#006a61] dark:text-[#6bd8cb]">
+          Multiplayer Assessment Arena
+        </p>
+        <h1 className="font-display text-2xl font-bold text-[#00242b] dark:text-[#eaf1ff]">Live Battle Rooms</h1>
+        <p className="text-sm text-[#41484a] dark:text-[#9eb5bd]">
+          Compete in real-time synchronized quizzes with speed-bonus scoring, 50/50 &amp; 2x power-ups, and live podiums.
         </p>
       </div>
 
       <div className="grid lg:grid-cols-12 gap-6">
-        <form onSubmit={handleCreateRoom} className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
-          <h2 className="font-display text-base font-semibold flex items-center gap-2">
-            <Swords className="w-4 h-4 text-blue-700" />
+        <form onSubmit={handleCreateRoom} className="lg:col-span-7 rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+          <h2 className="font-display text-base font-bold text-[#00242b] dark:text-[#eaf1ff] flex items-center gap-2">
+            <Swords className="w-4 h-4 text-[#006a61] dark:text-[#6bd8cb]" />
             Host a New Battle Room
           </h2>
           <div>
-            <label htmlFor="br-quiz" className="block text-xs font-medium mb-1">Select Quiz</label>
+            <label htmlFor="br-quiz" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+              Select Quiz
+            </label>
             <select
               id="br-quiz"
               value={selectedQuizId}
               onChange={(e) => setSelectedQuizId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-sm text-[#00242b] dark:text-[#eaf1ff]"
             >
               {quizzes.map((q) => (
                 <option key={q.id} value={q.id}>{q.title} ({q.questions.length} Qs)</option>
@@ -607,7 +616,9 @@ export const BattleRoomView: React.FC = () => {
           </div>
           <div className="grid sm:grid-cols-3 gap-3">
             <div>
-              <label htmlFor="br-max" className="block text-xs font-medium mb-1">Max Players (2–20)</label>
+              <label htmlFor="br-max" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                Max Players (2–20)
+              </label>
               <input
                 id="br-max"
                 type="number"
@@ -615,11 +626,13 @@ export const BattleRoomView: React.FC = () => {
                 max={20}
                 value={maxPlayers}
                 onChange={(e) => setMaxPlayers(Number(e.target.value))}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono"
+                className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs font-mono text-[#00242b] dark:text-[#eaf1ff]"
               />
             </div>
             <div>
-              <label htmlFor="br-sec" className="block text-xs font-medium mb-1">Seconds / Question</label>
+              <label htmlFor="br-sec" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                Seconds / Question
+              </label>
               <input
                 id="br-sec"
                 type="number"
@@ -627,17 +640,19 @@ export const BattleRoomView: React.FC = () => {
                 max={60}
                 value={questionLimitSec}
                 onChange={(e) => setQuestionLimitSec(Number(e.target.value))}
-                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-mono"
+                className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs font-mono text-[#00242b] dark:text-[#eaf1ff]"
               />
             </div>
             {currentUser?.role !== 'student' && (
               <div>
-                <label htmlFor="br-batch" className="block text-xs font-medium mb-1">Class Battle Batch</label>
+                <label htmlFor="br-batch" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                  Class Battle Batch
+                </label>
                 <select
                   id="br-batch"
                   value={batchId}
                   onChange={(e) => setBatchId(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                  className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]"
                 >
                   {batches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
@@ -645,21 +660,21 @@ export const BattleRoomView: React.FC = () => {
             )}
           </div>
           {currentUser?.role !== 'student' && (
-            <label className="inline-flex items-center gap-2 text-xs font-medium">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#00242b] dark:text-[#eaf1ff]">
               <input type="checkbox" checked={isClassBattle} onChange={(e) => setIsClassBattle(e.target.checked)} />
               Official Class Battle for batch
             </label>
           )}
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-lg bg-blue-800 text-white text-sm font-semibold hover:bg-blue-900"
+            className="px-5 py-2.5 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-sm font-display font-semibold hover:bg-[#0e3a43] dark:hover:bg-[#86f2e4] transition-colors"
           >
-            Create Battle Room & Get 6-Char Code
+            Create Battle Room &amp; Get 6-Char Code
           </button>
         </form>
 
-        <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4">
-          <h2 className="font-display text-base font-semibold">Join Existing Room</h2>
+        <div className="lg:col-span-5 rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+          <h2 className="font-display text-base font-bold text-[#00242b] dark:text-[#eaf1ff]">Join Existing Room</h2>
           <div className="flex gap-2">
             <input
               type="text"
@@ -668,12 +683,12 @@ export const BattleRoomView: React.FC = () => {
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
               maxLength={6}
               placeholder="e.g. K7M9P2"
-              className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm font-mono uppercase"
+              className="flex-1 rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-sm font-mono uppercase text-[#00242b] dark:text-[#eaf1ff]"
             />
             <button
               type="button"
               onClick={() => handleJoinRoom(joinCode)}
-              className="px-4 py-2 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900"
+              className="px-4 py-2 rounded-lg bg-[#006a61] text-white text-xs font-semibold hover:bg-[#005049]"
             >
               Join
             </button>
@@ -681,24 +696,24 @@ export const BattleRoomView: React.FC = () => {
 
           <div className="pt-2 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">Active Institute Rooms</span>
-              <button type="button" onClick={loadActiveRooms} className="text-xs text-blue-800 dark:text-blue-400 hover:underline">
+              <span className="text-xs font-semibold text-[#41484a] dark:text-[#9eb5bd]">Active Institute Rooms</span>
+              <button type="button" onClick={loadActiveRooms} className="text-xs font-semibold text-[#006a61] dark:text-[#6bd8cb] hover:underline">
                 Refresh
               </button>
             </div>
             {activeRooms.length === 0 ? (
-              <p className="text-xs text-slate-500 py-3">No active battle rooms right now. Host one to begin.</p>
+              <p className="text-xs text-[#41484a] dark:text-[#9eb5bd] py-3">No active battle rooms right now. Host one to begin.</p>
             ) : (
               activeRooms.map((rm) => (
-                <div key={rm.id} className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-slate-800 p-3 text-xs">
+                <div key={rm.id} className="flex items-center justify-between rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3 text-xs">
                   <div>
-                    <p className="font-semibold">{rm.quizTitle}</p>
-                    <p className="font-mono text-slate-500">Code: {rm.code} · {rm.status}</p>
+                    <p className="font-semibold text-[#00242b] dark:text-[#eaf1ff]">{rm.quizTitle}</p>
+                    <p className="font-mono text-[#41484a] dark:text-[#9eb5bd]">Code: {rm.code} · {rm.status}</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleJoinRoom(rm.code)}
-                    className="px-3 py-1.5 rounded bg-blue-800 text-white font-semibold"
+                    className="px-3 py-1.5 rounded bg-[#00242b] text-white font-semibold"
                   >
                     Enter
                   </button>

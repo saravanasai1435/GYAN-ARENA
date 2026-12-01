@@ -49,9 +49,9 @@ export const PWAInstallButton: React.FC = () => {
             setDeferredPrompt(null);
           }
         }}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#e5eeff] dark:bg-[#163645] text-[#00242b] dark:text-[#eaf1ff] hover:bg-[#dce9ff] dark:hover:bg-[#1c4252] transition-colors whitespace-nowrap shrink-0"
       >
-        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+        <Download className="w-3.5 h-3.5 text-[#006a61] dark:text-[#6bd8cb]" aria-hidden="true" />
         Install App
       </button>
     );
@@ -63,26 +63,26 @@ export const PWAInstallButton: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#e5eeff] dark:bg-[#163645] text-[#00242b] dark:text-[#eaf1ff] hover:bg-[#dce9ff] dark:hover:bg-[#1c4252] transition-colors whitespace-nowrap shrink-0"
         >
-          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+          <Download className="w-3.5 h-3.5 text-[#006a61] dark:text-[#6bd8cb]" aria-hidden="true" />
           Install on iOS
         </button>
         {showIOSGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-            <div className="w-full max-w-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#00242b]/60 backdrop-blur-sm p-4">
+            <div className="w-full max-w-sm rounded-xl bg-white dark:bg-[#0d212b] shadow-xl p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">Install KVSR HAPpy LEARN</h3>
+                <h3 className="text-base font-bold text-[#00242b] dark:text-[#eaf1ff]">Install KVSR HAPpy LEARN</h3>
                 <button
                   type="button"
                   aria-label="Close iOS install instructions"
                   onClick={() => setShowIOSGuide(false)}
-                  className="p-1 rounded-md text-slate-500 hover:text-slate-900 dark:hover:text-slate-100"
+                  className="p-1 rounded-lg text-[#41484a] hover:bg-[#eff4ff] dark:text-[#9eb5bd] dark:hover:bg-[#163645]"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-sm text-[#41484a] dark:text-[#9eb5bd] leading-relaxed">
                 Tap the Share button in Safari, then choose Add to Home Screen for offline access to cached quizzes and study notes.
               </p>
             </div>
@@ -110,7 +110,7 @@ export const OfflineBanner: React.FC = () => {
 
   if (isOnline) return null;
   return (
-    <div className="fixed bottom-4 left-4 z-50 rounded-lg bg-amber-600 px-3 py-2 text-xs font-medium text-white shadow-md">
+    <div className="fixed bottom-20 lg:bottom-4 left-4 z-50 rounded-lg bg-[#db8c00] px-3 py-2 text-xs font-semibold text-white shadow-md">
       Offline Mode — Cached quizzes &amp; study notes remain available.
     </div>
   );

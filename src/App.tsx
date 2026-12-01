@@ -80,10 +80,13 @@ const AppShell: React.FC = () => {
   });
 
   useEffect(() => {
+    setActiveQuizSession(null);
     if (!currentUser) {
-      setActiveQuizSession(null);
+      setActiveTab('dashboard');
       return;
     }
+    setActiveTab('dashboard');
+    window.scrollTo({ top: 0, behavior: 'auto' });
     try {
       const params = new URLSearchParams(window.location.search);
       const battleParam = params.get('battle');
@@ -97,8 +100,8 @@ const AppShell: React.FC = () => {
 
   if (!authReady && !currentUser) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300">
-        <div className="text-sm font-medium flex items-center gap-2">
+      <div className="min-h-screen flex items-center justify-center bg-[#f8f9ff] dark:bg-[#07131a] text-[#0b1c30] dark:text-[#eaf1ff]">
+        <div className="text-sm font-medium flex items-center gap-2 px-5 py-3 rounded-xl bg-white dark:bg-[#0d212b] shadow-sm">
           <span>Loading</span>
           <BrandWordmark />
           <span>...</span>
@@ -132,6 +135,7 @@ const AppShell: React.FC = () => {
   const handleSelectTab = (tab: WorkspaceTab) => {
     setActiveQuizSession(null);
     setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const renderContent = () => {
@@ -258,14 +262,13 @@ const AppShell: React.FC = () => {
         return <BattleRoomView />;
 
       case 'analytics':
-        return isStaff ? (
-          <AnalyticsView />
-        ) : (
-          <StudentDashboardView
+        return (
+          <AnalyticsView
             onNavigate={handleSelectTab}
-            onLaunchQuiz={(quiz, mode) =>
-              setActiveQuizSession({ quiz, mode, source: 'self' })
-            }
+            onStartTargetedDrill={() => {
+              setWeakTopicsPrompt('Cardiovascular & Neurophysiology Phase-0 Clinical Analysis');
+              setActiveTab('quiz_studio');
+            }}
           />
         );
 

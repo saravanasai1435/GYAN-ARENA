@@ -40,7 +40,7 @@ const RATING_OPTIONS: FacultyReviewRating[] = [
 
 function getTierSurfaceClasses(tier: ClanTier): {
   badge: string;
-  border: string;
+  cardWell: string;
   accentText: string;
   progressBar: string;
   icon: React.ReactNode;
@@ -48,36 +48,36 @@ function getTierSurfaceClasses(tier: ClanTier): {
   switch (tier) {
     case 'STAR':
       return {
-        badge: 'bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800',
-        border: 'border-amber-300 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/15',
-        accentText: 'text-amber-800 dark:text-amber-300',
-        progressBar: 'bg-amber-500',
-        icon: <Trophy className="w-5 h-5 text-amber-600 dark:text-amber-400" />,
+        badge: 'bg-[#ffddb8] dark:bg-[#4d2e00] text-[#653e00] dark:text-[#ffb95f]',
+        cardWell: 'bg-[#ffddb8]/35 dark:bg-[#4d2e00]/35 ring-1 ring-[#db8c00]/30',
+        accentText: 'text-[#db8c00] dark:text-[#ffb95f]',
+        progressBar: 'bg-[#db8c00]',
+        icon: <Trophy className="w-5 h-5 text-[#db8c00] dark:text-[#ffb95f]" />,
       };
     case 'SPARK':
       return {
-        badge: 'bg-blue-100 dark:bg-blue-950/60 text-blue-900 dark:text-blue-200 border border-blue-300 dark:border-blue-800',
-        border: 'border-blue-300 dark:border-blue-800 bg-blue-50/40 dark:bg-blue-950/15',
-        accentText: 'text-blue-800 dark:text-blue-300',
-        progressBar: 'bg-blue-600',
-        icon: <Zap className="w-5 h-5 text-blue-600 dark:text-blue-400" />,
+        badge: 'bg-[#86f2e4] dark:bg-[#005049] text-[#005049] dark:text-[#86f2e4]',
+        cardWell: 'bg-[#86f2e4]/25 dark:bg-[#005049]/35 ring-1 ring-[#006a61]/30',
+        accentText: 'text-[#006a61] dark:text-[#6bd8cb]',
+        progressBar: 'bg-[#006a61] dark:bg-[#6bd8cb]',
+        icon: <Zap className="w-5 h-5 text-[#006a61] dark:text-[#6bd8cb]" />,
       };
     case 'RUNNERS':
       return {
-        badge: 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800',
-        border: 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/15',
-        accentText: 'text-emerald-800 dark:text-emerald-300',
-        progressBar: 'bg-emerald-600',
-        icon: <Flame className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />,
+        badge: 'bg-[#c0e9f5] dark:bg-[#0e3a43] text-[#00242b] dark:text-[#c0e9f5]',
+        cardWell: 'bg-[#e5eeff] dark:bg-[#163645] ring-1 ring-[#3d646e]/25',
+        accentText: 'text-[#0e3a43] dark:text-[#a5cdd8]',
+        progressBar: 'bg-[#0e3a43] dark:bg-[#a5cdd8]',
+        icon: <Flame className="w-5 h-5 text-[#0e3a43] dark:text-[#a5cdd8]" />,
       };
     case 'DULLERS':
     default:
       return {
-        badge: 'bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700',
-        border: 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900',
-        accentText: 'text-slate-700 dark:text-slate-300',
-        progressBar: 'bg-slate-500',
-        icon: <Shield className="w-5 h-5 text-slate-600 dark:text-slate-400" />,
+        badge: 'bg-[#dce9ff] dark:bg-[#1c4252] text-[#41484a] dark:text-[#9eb5bd]',
+        cardWell: 'bg-[#eff4ff] dark:bg-[#102a36]',
+        accentText: 'text-[#41484a] dark:text-[#9eb5bd]',
+        progressBar: 'bg-[#71787a]',
+        icon: <Shield className="w-5 h-5 text-[#41484a] dark:text-[#9eb5bd]" />,
       };
   }
 }
@@ -227,18 +227,18 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
   const myProgression = myMember ? getNextClanProgression(myMember.avgAccuracy) : getNextClanProgression(0);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-blue-800 dark:text-blue-400">
-            All Batches & Students · Performance Clans
+          <p className="font-display text-[11px] font-bold uppercase tracking-wider text-[#006a61] dark:text-[#6bd8cb]">
+            All Batches &amp; Students · Performance Clans
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold mt-1">
-            CLAN Standings & Faculty Guidance
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#00242b] dark:text-[#eaf1ff] mt-0.5">
+            CLAN Standings &amp; Faculty Guidance
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Students are placed into STAR (90%+), SPARK (70–89%), RUNNERS (50–69%), and DULLERS (&lt;50%) Clans based on quiz & assignment accuracy.
+          <p className="text-sm text-[#41484a] dark:text-[#9eb5bd] mt-1">
+            Students are placed into STAR (90%+), SPARK (70–89%), RUNNERS (50–69%), and DULLERS (&lt;50%) Clans based on quiz &amp; assignment accuracy.
           </p>
         </div>
 
@@ -253,7 +253,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
               setBatchFilter(e.target.value);
               setShowAllRoster(false);
             }}
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-medium"
+            className="rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-white dark:bg-[#0d212b] px-3 py-2 text-xs font-medium text-[#00242b] dark:text-[#eaf1ff]"
           >
             <option value="all">All Batches ({standings.totalStudentsCount} students)</option>
             {batches.map((b) => (
@@ -267,7 +267,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
             <button
               type="button"
               onClick={() => onNavigate('study_docs')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-xs font-semibold hover:bg-[#0e3a43] dark:hover:bg-[#86f2e4] transition-colors"
             >
               <Sparkles className="w-3.5 h-3.5" />
               Practice Topics
@@ -288,29 +288,31 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
               key={meta.tier}
               type="button"
               onClick={() => setTierFilter((prev) => (prev === meta.tier ? 'ALL' : meta.tier))}
-              className={`text-left rounded-xl border p-4 transition-all ${
+              className={`text-left rounded-xl p-4 transition-all shadow-[0_1px_8px_rgba(0,0,0,0.04)] ${
                 activeFilter
-                  ? 'ring-2 ring-blue-700 border-blue-800 bg-white dark:bg-slate-900'
+                  ? 'ring-2 ring-[#006a61] bg-white dark:bg-[#0d212b]'
                   : isMine
-                    ? `${style.border}`
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
+                    ? `${style.cardWell}`
+                    : 'bg-white dark:bg-[#0d212b] hover:bg-[#eff4ff] dark:hover:bg-[#102a36]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-bold ${style.badge}`}>
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-display font-bold ${style.badge}`}>
                   {meta.label}
                 </span>
                 {isMine && (
-                  <span className="text-[11px] font-semibold text-blue-800 dark:text-blue-300">
+                  <span className="text-[11px] font-display font-bold text-[#006a61] dark:text-[#6bd8cb]">
                     Your Clan
                   </span>
                 )}
               </div>
-              <p className="font-mono text-2xl font-bold mt-2.5 tabular-nums">{count}</p>
-              <p className="text-xs font-medium text-slate-700 dark:text-slate-300 mt-0.5">
+              <p className="font-mono text-2xl font-bold text-[#00242b] dark:text-[#eaf1ff] mt-2.5 tabular-nums">
+                {count}
+              </p>
+              <p className="text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mt-0.5">
                 {meta.rangeLabel}
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
+              <p className="text-[11px] text-[#41484a] dark:text-[#9eb5bd] mt-1 line-clamp-2">
                 {meta.tagline}
               </p>
             </button>
@@ -324,88 +326,96 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
           {/* Clan Position Card */}
           <section
             aria-label="Your Clan Position"
-            className={`lg:col-span-5 rounded-xl border p-6 space-y-5 ${myTierStyle.border}`}
+            className="lg:col-span-5 rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-5 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <p className="font-display text-[11px] font-bold uppercase tracking-wider text-[#41484a] dark:text-[#9eb5bd]">
                   Your Clan Placement
                 </p>
                 <div className="flex items-center gap-2">
                   {myTierStyle.icon}
-                  <h2 className="font-display text-2xl font-bold">{myTierMeta.label}</h2>
+                  <h2 className="font-display text-2xl font-bold text-[#00242b] dark:text-[#eaf1ff]">
+                    {myTierMeta.label}
+                  </h2>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-400">
+                <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
                   {myMember.batchLabel} · {myTierMeta.rangeLabel}
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-[11px] text-slate-500">Position in Clan</p>
-                <p className="font-mono text-2xl font-bold text-slate-900 dark:text-slate-100 tabular-nums">
+                <p className="font-display text-[11px] text-[#41484a] dark:text-[#9eb5bd]">Position in Clan</p>
+                <p className="font-mono text-2xl font-bold text-[#00242b] dark:text-[#eaf1ff] tabular-nums">
                   #{myMember.clanRank}
-                  <span className="text-xs font-normal text-slate-500"> / {myMember.clanTotal}</span>
+                  <span className="text-xs font-normal text-[#41484a] dark:text-[#9eb5bd]">
+                    {' '}/ {myMember.clanTotal}
+                  </span>
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-3 gap-3 text-xs">
-              <div className="rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3">
-                <p className="text-slate-500">Avg Accuracy</p>
-                <p className="font-mono text-lg font-bold mt-0.5 tabular-nums">
+              <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3">
+                <p className="text-[#41484a] dark:text-[#9eb5bd]">Avg Accuracy</p>
+                <p className="font-mono text-lg font-bold text-[#00242b] dark:text-[#eaf1ff] mt-0.5 tabular-nums">
                   {myMember.hasAttempts ? `${myMember.avgAccuracy}%` : '0%'}
                 </p>
               </div>
-              <div className="rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3">
-                <p className="text-slate-500">Batch Rank</p>
-                <p className="font-mono text-lg font-bold mt-0.5 tabular-nums">
+              <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3">
+                <p className="text-[#41484a] dark:text-[#9eb5bd]">Batch Rank</p>
+                <p className="font-mono text-lg font-bold text-[#00242b] dark:text-[#eaf1ff] mt-0.5 tabular-nums">
                   #{myMember.overallRank}
-                  <span className="text-[11px] font-normal text-slate-500">/{standings.totalStudentsCount}</span>
+                  <span className="text-[11px] font-normal text-[#41484a] dark:text-[#9eb5bd]">
+                    /{standings.totalStudentsCount}
+                  </span>
                 </p>
               </div>
-              <div className="rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3">
-                <p className="text-slate-500">Played Total</p>
-                <p className="font-mono text-lg font-bold mt-0.5 tabular-nums">{myMember.totalPlayed}</p>
+              <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3">
+                <p className="text-[#41484a] dark:text-[#9eb5bd]">Played Total</p>
+                <p className="font-mono text-lg font-bold text-[#00242b] dark:text-[#eaf1ff] mt-0.5 tabular-nums">
+                  {myMember.totalPlayed}
+                </p>
               </div>
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-700 dark:text-slate-300">
+                <span className="font-medium text-[#00242b] dark:text-[#eaf1ff]">
                   {myProgression.nextTier
                     ? `Progress toward ${myProgression.nextTier} Clan (${myProgression.targetAccuracy}%+)`
                     : 'Top STAR Clan Mastery Achieved'}
                 </span>
-                <span className="font-mono font-semibold tabular-nums">
+                <span className="font-mono font-semibold text-[#006a61] dark:text-[#6bd8cb] tabular-nums">
                   {myProgression.nextTier
                     ? `+${myProgression.pointsNeeded}% needed`
                     : `${myMember.avgAccuracy}%`}
                 </span>
               </div>
-              <div className="h-2.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+              <div className="h-2.5 w-full rounded-full bg-[#e5eeff] dark:bg-[#163645] overflow-hidden">
                 <div
                   style={{ width: `${Math.max(4, Math.min(100, myMember.avgAccuracy))}%` }}
-                  className={`h-full transition-all ${myTierStyle.progressBar}`}
+                  className={`h-full rounded-full transition-all ${myTierStyle.progressBar}`}
                 />
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] text-[#41484a] dark:text-[#9eb5bd]">
                 Played breakdown: {myMember.quizCount} quizzes · {myMember.assignmentCount} assignments · {myMember.battleCount} battles · {myMember.reviewedCount} faculty reviews
               </p>
             </div>
 
             {/* Bloom Understanding Snapshot */}
-            <div className="rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3.5 space-y-2">
-              <p className="text-xs font-semibold flex items-center gap-1.5">
-                <TrendingUp className="w-3.5 h-3.5 text-blue-700 dark:text-blue-400" />
+            <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3.5 space-y-2">
+              <p className="font-display text-xs font-bold text-[#00242b] dark:text-[#eaf1ff] flex items-center gap-1.5">
+                <TrendingUp className="w-3.5 h-3.5 text-[#006a61] dark:text-[#6bd8cb]" />
                 Understanding Skills (Bloom&apos;s Taxonomy)
               </p>
               <div className="flex flex-wrap gap-1.5 text-center text-[11px]">
                 {myBloomSummary.map((b) => (
                   <div
                     key={b.bloomLevel}
-                    className="flex-1 min-w-[76px] rounded bg-slate-50 dark:bg-slate-950 px-2 py-1.5"
+                    className="flex-1 min-w-[74px] rounded-lg bg-white dark:bg-[#0d212b] px-2 py-1.5"
                   >
-                    <p className="text-slate-500 whitespace-nowrap">{b.bloomLevel}</p>
-                    <p className="font-mono font-bold mt-0.5 tabular-nums">
+                    <p className="text-[#41484a] dark:text-[#9eb5bd] whitespace-nowrap">{b.bloomLevel}</p>
+                    <p className="font-mono font-bold text-[#00242b] dark:text-[#eaf1ff] mt-0.5 tabular-nums">
                       {b.attempted > 0 ? `${b.accuracy}%` : '—'}
                     </p>
                   </div>
@@ -417,37 +427,35 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
           {/* Personalized Tips */}
           <section
             aria-label="Personalized Improvement Tips"
-            className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4"
+            className="lg:col-span-7 rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"
           >
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-base font-semibold flex items-center gap-2">
-                  <Lightbulb className="w-4 h-4 text-amber-600" />
-                  Tips on Improving (Quiz Activity & Understanding Skills)
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Tailored from your attempt pace, Bloom levels, weak topics, and focus logs.
-                </p>
-              </div>
+            <div>
+              <h2 className="font-display text-base font-bold text-[#00242b] dark:text-[#eaf1ff] flex items-center gap-2">
+                <Lightbulb className="w-4 h-4 text-[#db8c00]" />
+                Tips on Improving (Quiz Activity &amp; Understanding Skills)
+              </h2>
+              <p className="text-xs text-[#41484a] dark:text-[#9eb5bd] mt-0.5">
+                Tailored from your attempt pace, Bloom levels, weak topics, and focus logs.
+              </p>
             </div>
 
             <div className="space-y-3">
               {myTips.map((tip) => (
                 <div
                   key={tip.id}
-                  className={`rounded-lg border p-3.5 space-y-1 ${
+                  className={`rounded-lg p-3.5 space-y-1 ${
                     tip.priority === 'high'
-                      ? 'border-amber-300 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/15'
+                      ? 'bg-[#ffddb8]/35 dark:bg-[#4d2e00]/30'
                       : tip.priority === 'positive'
-                        ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/40 dark:bg-emerald-950/15'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950'
+                        ? 'bg-[#86f2e4]/25 dark:bg-[#005049]/35'
+                        : 'bg-[#eff4ff] dark:bg-[#102a36]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    <p className="text-xs font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">
                       {tip.title}
                     </p>
-                    <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                    <span className="text-[10px] font-display font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-white dark:bg-[#0d212b] text-[#41484a] dark:text-[#9eb5bd]">
                       {tip.category === 'clan_goal'
                         ? 'Clan Goal'
                         : tip.category === 'understanding'
@@ -455,7 +463,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                           : 'Quiz Activity'}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-xs text-[#41484a] dark:text-[#9eb5bd] leading-relaxed">
                     {tip.detail}
                   </p>
                 </div>
@@ -469,15 +477,15 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
       {!isStaff && (
         <section
           aria-label="Played Quizzes and Respected Faculty Reviews"
-          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4"
+          className="rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-lg font-semibold flex items-center gap-2">
-                <MessageSquareText className="w-4 h-4 text-blue-800 dark:text-blue-400" />
-                Your Played Quizzes & Respected Faculty Reviews ({myAttempts.length} played)
+              <h2 className="font-display text-lg font-bold text-[#00242b] dark:text-[#eaf1ff] flex items-center gap-2">
+                <MessageSquareText className="w-4 h-4 text-[#006a61] dark:text-[#6bd8cb]" />
+                Your Played Quizzes &amp; Respected Faculty Reviews ({myAttempts.length} played)
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
                 Every quiz and assignment supports unlimited non-repeating adaptive retakes plus faculty feedback on each attempt.
               </p>
             </div>
@@ -485,7 +493,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
               <button
                 type="button"
                 onClick={() => onNavigate('assignments')}
-                className="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="px-3.5 py-2 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] text-xs font-semibold hover:bg-[#e5eeff] dark:hover:bg-[#163645] transition-colors"
               >
                 Open Assignments
               </button>
@@ -493,7 +501,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
           </div>
 
           {myAttempts.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500 space-y-2">
+            <div className="rounded-xl border-2 border-dashed border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] p-6 text-center text-xs text-[#41484a] dark:text-[#9eb5bd] space-y-1">
               <p>You have not completed any quizzes or assignments yet.</p>
               <p>Start a topic evaluation or assignment to earn your Clan rank and receive Respected Faculty Reviews.</p>
             </div>
@@ -509,28 +517,28 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                 return (
                   <div
                     key={att.id}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950 p-4 space-y-2.5"
+                    className="rounded-xl bg-[#eff4ff] dark:bg-[#102a36] p-4 space-y-2.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        <p className="text-sm font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">
                           {att.quizTitle || `${att.params.subject} Evaluation`}
                           {att.attemptNumber ? ` · Attempt #${att.attemptNumber}` : ''}
                         </p>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-[#41484a] dark:text-[#9eb5bd]">
                           {new Date(att.createdAt).toLocaleString()} · {att.source.replace('_', ' ')} ·{' '}
                           {formatDurationCompact(att.timeTakenSec)}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 tabular-nums">
+                        <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-white dark:bg-[#0d212b] text-[#00242b] dark:text-[#eaf1ff] tabular-nums">
                           {att.score}/{att.maxScore} ({att.accuracy}%)
                         </span>
                         <span
                           className={`px-2.5 py-1 rounded text-[11px] font-semibold ${
                             review
-                              ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
-                              : 'bg-blue-100 dark:bg-blue-950/50 text-blue-900 dark:text-blue-200'
+                              ? 'bg-[#86f2e4] dark:bg-[#005049] text-[#005049] dark:text-[#86f2e4]'
+                              : 'bg-[#e5eeff] dark:bg-[#163645] text-[#00242b] dark:text-[#eaf1ff]'
                           }`}
                         >
                           {review ? `Faculty: ${review.rating}` : `Baseline: ${insight.suggestedRating}`}
@@ -539,16 +547,16 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                     </div>
 
                     {review ? (
-                      <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-white dark:bg-slate-900 p-3 text-xs space-y-1">
-                        <p className="font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
+                      <div className="rounded-lg bg-white dark:bg-[#0d212b] p-3 text-xs space-y-1">
+                        <p className="font-semibold text-[#006a61] dark:text-[#6bd8cb] flex items-center gap-1.5">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           Respected Faculty Review by {review.reviewerName} ({new Date(review.reviewedAt).toLocaleDateString()})
                         </p>
-                        <p className="text-slate-700 dark:text-slate-200 leading-relaxed">{review.comment}</p>
+                        <p className="text-[#0b1c30] dark:text-[#eaf1ff] leading-relaxed">{review.comment}</p>
                       </div>
                     ) : (
-                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                        <p className="font-semibold text-slate-800 dark:text-slate-100">
+                      <div className="rounded-lg bg-white dark:bg-[#0d212b] p-3 text-xs text-[#41484a] dark:text-[#9eb5bd] space-y-1">
+                        <p className="font-semibold text-[#00242b] dark:text-[#eaf1ff]">
                           Preliminary Performance Assessment (Awaiting Faculty Signature)
                         </p>
                         <p>{insight.summaryLine}</p>
@@ -563,19 +571,19 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
         </section>
       )}
 
-      {/* Staff Inspector: Select Student -> View Played Count, Tips, & Write Respected Faculty Review */}
+      {/* Staff Inspector */}
       {isStaff && (
         <section
           aria-label="Faculty Clan Performance and Review Panel"
-          className="rounded-xl border border-blue-200 dark:border-blue-900 bg-white dark:bg-slate-900 p-6 space-y-5"
+          className="rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-5 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-lg font-bold flex items-center gap-2">
-                <Award className="w-5 h-5 text-blue-800 dark:text-blue-400" />
+              <h2 className="font-display text-lg font-bold text-[#00242b] dark:text-[#eaf1ff] flex items-center gap-2">
+                <Award className="w-5 h-5 text-[#006a61] dark:text-[#6bd8cb]" />
                 Respected Faculty Review Desk
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
                 Inspect how many quizzes each student played, their Clan standing, and publish Faculty Reviews on any attempt.
               </p>
             </div>
@@ -590,7 +598,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                   setSelectedStudentUid(e.target.value);
                   setEditingAttemptId(null);
                 }}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs font-medium min-w-[240px]"
+                className="rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs font-medium text-[#00242b] dark:text-[#eaf1ff] min-w-[240px]"
               >
                 {standings.members.map((m) => (
                   <option key={m.uid} value={m.uid}>
@@ -604,43 +612,47 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
           {inspectedMember ? (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3">
-                  <p className="text-slate-500">Clan & Position</p>
-                  <p className="font-bold mt-0.5">
+                <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3">
+                  <p className="text-[#41484a] dark:text-[#9eb5bd]">Clan &amp; Position</p>
+                  <p className="font-display font-bold text-[#00242b] dark:text-[#eaf1ff] mt-0.5">
                     {inspectedMember.clanTier} (#{inspectedMember.clanRank}/{inspectedMember.clanTotal})
                   </p>
                 </div>
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3">
-                  <p className="text-slate-500">Avg Accuracy</p>
-                  <p className="font-mono font-bold mt-0.5 tabular-nums">{inspectedMember.avgAccuracy}%</p>
+                <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3">
+                  <p className="text-[#41484a] dark:text-[#9eb5bd]">Avg Accuracy</p>
+                  <p className="font-mono font-bold text-[#00242b] dark:text-[#eaf1ff] mt-0.5 tabular-nums">
+                    {inspectedMember.avgAccuracy}%
+                  </p>
                 </div>
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3">
-                  <p className="text-slate-500">Total Played</p>
-                  <p className="font-mono font-bold mt-0.5 tabular-nums">{inspectedMember.totalPlayed}</p>
+                <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3">
+                  <p className="text-[#41484a] dark:text-[#9eb5bd]">Total Played</p>
+                  <p className="font-mono font-bold text-[#00242b] dark:text-[#eaf1ff] mt-0.5 tabular-nums">
+                    {inspectedMember.totalPlayed}
+                  </p>
                 </div>
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3">
-                  <p className="text-slate-500">Quizzes / Assign / Battle</p>
-                  <p className="font-mono font-bold mt-0.5 tabular-nums">
+                <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3">
+                  <p className="text-[#41484a] dark:text-[#9eb5bd]">Quizzes / Assign / Battle</p>
+                  <p className="font-mono font-bold text-[#00242b] dark:text-[#eaf1ff] mt-0.5 tabular-nums">
                     {inspectedMember.quizCount} / {inspectedMember.assignmentCount} / {inspectedMember.battleCount}
                   </p>
                 </div>
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3">
-                  <p className="text-slate-500">Reviewed Attempts</p>
-                  <p className="font-mono font-bold mt-0.5 tabular-nums">
+                <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3">
+                  <p className="text-[#41484a] dark:text-[#9eb5bd]">Reviewed Attempts</p>
+                  <p className="font-mono font-bold text-[#006a61] dark:text-[#6bd8cb] mt-0.5 tabular-nums">
                     {inspectedMember.reviewedCount} / {inspectedAttempts.length}
                   </p>
                 </div>
               </div>
 
               {inspectedTips.length > 0 && (
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 p-3.5 text-xs space-y-1">
-                  <p className="font-semibold text-slate-800 dark:text-slate-200">
+                <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3.5 text-xs space-y-1">
+                  <p className="font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">
                     Diagnostic Focus Areas for {inspectedMember.fullName}:
                   </p>
-                  <ul className="space-y-1 text-slate-600 dark:text-slate-400">
+                  <ul className="space-y-1 text-[#41484a] dark:text-[#9eb5bd]">
                     {inspectedTips.slice(0, 3).map((tip) => (
                       <li key={tip.id}>
-                        <strong className="text-slate-800 dark:text-slate-200">{tip.title}:</strong> {tip.detail}
+                        <strong className="text-[#00242b] dark:text-[#eaf1ff]">{tip.title}:</strong> {tip.detail}
                       </li>
                     ))}
                   </ul>
@@ -648,7 +660,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
               )}
 
               {inspectedAttempts.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4">
+                <p className="text-xs text-[#41484a] dark:text-[#9eb5bd] py-4">
                   {inspectedMember.fullName} has not completed any quizzes or assignments yet.
                 </p>
               ) : (
@@ -663,15 +675,15 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                     return (
                       <div
                         key={att.id}
-                        className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+                        className="rounded-xl bg-[#eff4ff] dark:bg-[#102a36] p-4 space-y-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <p className="text-sm font-semibold">
+                            <p className="text-sm font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">
                               {att.quizTitle || `${att.params.subject} Quiz`}
                               {att.attemptNumber ? ` · Attempt #${att.attemptNumber}` : ''}
                             </p>
-                            <p className="text-[11px] text-slate-500">
+                            <p className="text-[11px] text-[#41484a] dark:text-[#9eb5bd]">
                               {new Date(att.createdAt).toLocaleString()} · {att.score}/{att.maxScore} ({att.accuracy}%) · {formatDurationCompact(att.timeTakenSec)} · {att.activitySummary?.totalFlaggedEvents ?? 0} focus flags
                             </p>
                           </div>
@@ -682,7 +694,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                                 ? setEditingAttemptId(null)
                                 : openReviewEditor(att, inspectedAttempts.length, inspectedMember.clanTier)
                             }
-                            className="px-3 py-1.5 rounded-lg bg-blue-800 text-white text-xs font-semibold hover:bg-blue-900"
+                            className="px-3.5 py-1.5 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-xs font-semibold hover:bg-[#0e3a43] dark:hover:bg-[#86f2e4] transition-colors"
                           >
                             {isEditing
                               ? 'Cancel'
@@ -693,32 +705,32 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                         </div>
 
                         {!isEditing && att.facultyReview && (
-                          <div className="rounded-lg bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-900 p-3 text-xs space-y-1">
-                            <p className="font-semibold text-emerald-800 dark:text-emerald-300">
+                          <div className="rounded-lg bg-white dark:bg-[#0d212b] p-3 text-xs space-y-1">
+                            <p className="font-semibold text-[#006a61] dark:text-[#6bd8cb]">
                               {att.facultyReview.rating} — Reviewed by {att.facultyReview.reviewerName}
                             </p>
-                            <p className="text-slate-700 dark:text-slate-200">{att.facultyReview.comment}</p>
+                            <p className="text-[#0b1c30] dark:text-[#eaf1ff]">{att.facultyReview.comment}</p>
                           </div>
                         )}
 
                         {!isEditing && !att.facultyReview && (
-                          <p className="text-xs text-slate-500">
-                            Suggested rating: <strong>{insight.suggestedRating}</strong> · {insight.guidanceLine}
+                          <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
+                            Suggested rating: <strong className="text-[#00242b] dark:text-[#eaf1ff]">{insight.suggestedRating}</strong> · {insight.guidanceLine}
                           </p>
                         )}
 
                         {isEditing && (
-                          <div className="rounded-lg border border-blue-200 dark:border-blue-900 bg-blue-50/40 dark:bg-blue-950/20 p-3.5 space-y-3">
+                          <div className="rounded-lg bg-white dark:bg-[#0d212b] p-3.5 space-y-3">
                             <div className="grid sm:grid-cols-2 gap-3 items-end">
                               <div>
-                                <label htmlFor={`rev-rating-${att.id}`} className="block text-xs font-medium mb-1">
+                                <label htmlFor={`rev-rating-${att.id}`} className="block text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
                                   Faculty Rating
                                 </label>
                                 <select
                                   id={`rev-rating-${att.id}`}
                                   value={draftRating}
                                   onChange={(e) => setDraftRating(e.target.value as FacultyReviewRating)}
-                                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-xs"
+                                  className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]"
                                 >
                                   {RATING_OPTIONS.map((r) => (
                                     <option key={r} value={r}>
@@ -738,13 +750,13 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                                   setDraftRating(draft.rating);
                                   setDraftComment(draft.comment);
                                 }}
-                                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+                                className="px-3 py-2 rounded-lg bg-[#e5eeff] dark:bg-[#163645] text-[#00242b] dark:text-[#eaf1ff] text-xs font-semibold hover:bg-[#dce9ff] dark:hover:bg-[#1c4252]"
                               >
                                 Auto-Draft from Attempt Performance
                               </button>
                             </div>
                             <div>
-                              <label htmlFor={`rev-comment-${att.id}`} className="block text-xs font-medium mb-1">
+                              <label htmlFor={`rev-comment-${att.id}`} className="block text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
                                 Respected Faculty Review Comment
                               </label>
                               <textarea
@@ -753,14 +765,14 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                                 value={draftComment}
                                 onChange={(e) => setDraftComment(e.target.value)}
                                 placeholder="Write personalized academic guidance based on this student's score, accuracy, and total attempts played..."
-                                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2.5 text-xs"
+                                className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] p-2.5 text-xs text-[#00242b] dark:text-[#eaf1ff]"
                               />
                             </div>
                             <button
                               type="button"
                               disabled={savingReview}
                               onClick={() => handleSaveFacultyReview(att)}
-                              className="px-4 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-60"
+                              className="px-4 py-2 rounded-lg bg-[#006a61] text-white text-xs font-semibold hover:bg-[#005049] disabled:opacity-60 transition-colors"
                             >
                               {savingReview ? 'Saving...' : 'Save Faculty Review'}
                             </button>
@@ -773,7 +785,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
               )}
             </div>
           ) : (
-            <p className="text-xs text-slate-500">No students match the current batch filter.</p>
+            <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">No students match the current batch filter.</p>
           )}
         </section>
       )}
@@ -781,34 +793,34 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
       {/* Full Clan Roster Table */}
       <section
         aria-label="Clan Standings Directory"
-        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 space-y-4"
+        className="rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-lg font-semibold">
+            <h2 className="font-display text-lg font-bold text-[#00242b] dark:text-[#eaf1ff]">
               Clan Standings Roster ({filteredMembers.length} students)
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
               Active students: {standings.activeStudentsCount} · Scope Average Accuracy: {standings.scopeAvgAccuracy}%
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[#71787a] absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="search"
                 aria-label="Search students in clan roster"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search student or ID..."
-                className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs"
+                className="pl-8 pr-3 py-1.5 rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] text-xs text-[#00242b] dark:text-[#eaf1ff]"
               />
             </div>
             {tierFilter !== 'ALL' && (
               <button
                 type="button"
                 onClick={() => setTierFilter('ALL')}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
+                className="px-2.5 py-1.5 rounded-lg bg-[#e5eeff] dark:bg-[#163645] text-[#00242b] dark:text-[#eaf1ff] text-xs font-semibold"
               >
                 Show All Clans
               </button>
@@ -819,7 +831,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+              <tr className="border-b border-[#e5eeff] dark:border-[#163645] text-[#41484a] dark:text-[#9eb5bd]">
                 <th className="py-2 pr-3">Overall</th>
                 <th className="py-2 pr-3">Clan Pos</th>
                 <th className="py-2 pr-3">Student</th>
@@ -830,7 +842,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                 <th className="py-2 text-right">Clan</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-[#eff4ff] dark:divide-[#102a36]">
               {visibleMembers.map((m) => {
                 const style = getTierSurfaceClasses(m.clanTier);
                 return (
@@ -841,14 +853,14 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                     }}
                     className={`${
                       m.isCurrentUser
-                        ? 'bg-blue-50/70 dark:bg-blue-950/25 font-semibold'
+                        ? 'bg-[#86f2e4]/20 dark:bg-[#005049]/35 font-semibold'
                         : isStaff
-                          ? 'hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer'
+                          ? 'hover:bg-[#eff4ff] dark:hover:bg-[#102a36] cursor-pointer'
                           : ''
                     }`}
                   >
-                    <td className="py-2.5 pr-3 font-mono tabular-nums">#{m.overallRank}</td>
-                    <td className="py-2.5 pr-3 font-mono tabular-nums">
+                    <td className="py-2.5 pr-3 font-mono tabular-nums text-[#00242b] dark:text-[#eaf1ff]">#{m.overallRank}</td>
+                    <td className="py-2.5 pr-3 font-mono tabular-nums text-[#41484a] dark:text-[#9eb5bd]">
                       #{m.clanRank}/{m.clanTotal}
                     </td>
                     <td className="py-2.5 pr-3">
@@ -859,22 +871,24 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
                         >
                           {m.displayName.slice(0, 2).toUpperCase()}
                         </span>
-                        <span className="truncate max-w-[180px]">
+                        <span className="truncate max-w-[180px] text-[#00242b] dark:text-[#eaf1ff]">
                           {m.displayName}
                           {m.isCurrentUser ? ' (You)' : ''}
                         </span>
                       </div>
                     </td>
-                    <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-400 truncate max-w-[160px]">
+                    <td className="py-2.5 pr-3 text-[#41484a] dark:text-[#9eb5bd] truncate max-w-[160px]">
                       {m.batchLabel}
                     </td>
                     <td className="py-2.5 pr-3 font-mono tabular-nums">{m.totalPlayed}</td>
-                    <td className="py-2.5 pr-3 font-mono font-bold tabular-nums">
+                    <td className="py-2.5 pr-3 font-mono font-bold tabular-nums text-[#00242b] dark:text-[#eaf1ff]">
                       {m.hasAttempts ? `${m.avgAccuracy}%` : '—'}
                     </td>
-                    <td className="py-2.5 pr-3 font-mono tabular-nums">{m.totalXp}</td>
+                    <td className="py-2.5 pr-3 font-mono tabular-nums text-[#006a61] dark:text-[#6bd8cb]">
+                      {m.totalXp}
+                    </td>
                     <td className="py-2.5 text-right">
-                      <span className={`inline-flex px-2 py-0.5 rounded text-[11px] font-bold ${style.badge}`}>
+                      <span className={`inline-flex px-2 py-0.5 rounded text-[11px] font-display font-bold ${style.badge}`}>
                         {m.clanTier}
                       </span>
                     </td>
@@ -890,7 +904,7 @@ export const ClanView: React.FC<ClanViewProps> = ({ onNavigate }) => {
             <button
               type="button"
               onClick={() => setShowAllRoster((prev) => !prev)}
-              className="px-4 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="px-4 py-1.5 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] text-xs font-semibold hover:bg-[#e5eeff] dark:hover:bg-[#163645]"
             >
               {showAllRoster
                 ? 'Show Top 25'
