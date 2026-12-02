@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useDeferredValue, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -7,6 +7,7 @@ import {
   KeyRound,
   Plus,
   Printer,
+  RefreshCw,
   Trash2,
   Upload,
   UserCheck,
@@ -570,6 +571,8 @@ export const StudentsManagementView: React.FC = () => {
     batches,
     createStudentAccount,
     bulkCreateStudents,
+    syncKvsrRosterToDb,
+    rosterSyncProgress,
     resetStudentPassword,
     toggleStudentDisabled,
     moveStudentBatch,
@@ -583,7 +586,9 @@ export const StudentsManagementView: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [search, setSearch] = useState('');
+  const deferredSearch = useDeferredValue(search);
   const [filterBatch, setFilterBatch] = useState('all');
+  const [visibleCount, setVisibleCount] = useState(30);
   const [recentCredentials, setRecentCredentials] = useState<UserProfile[]>([]);
   const [showIdCards, setShowIdCards] = useState<UserProfile[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -595,12 +600,18 @@ export const StudentsManagementView: React.FC = () => {
         .filter((u) => filterBatch === 'all' || u.batchIds.includes(filterBatch))
         .filter(
           (u) =>
-            !search.trim() ||
-            u.fullName.toLowerCase().includes(search.toLowerCase()) ||
-            (u.studentId || '').toLowerCase().includes(search.toLowerCase()) ||
-            (u.rollNo || '').toLowerCase().includes(search.toLowerCase())
+            !deferredSearch.trim() ||
+            u.fullName.toLowerCase().includes(deferredSearch.toLowerCase()) ||
+            (u.studentId || '').toLowerCase().includes(deferredSearch.toLowerCase()) ||
+            (u.rollNo || '').toLowerCase().includes(deferredSearch.toLowerCase())
         ),
-    [users, filterBatch, search]
+    [users, filterBatch, deferredSearch]
+  );
+
+  const isFiltering = Boolean(deferredSearch.trim()) || filterBatch !== 'all';
+  const displayedStudents = useMemo(
+    () => (isFiltering ? students : students.slice(0, visibleCount)),
+    [isFiltering, students, visibleCount]
   );
 
   const handleCreateSingle = async (e: React.FormEvent) => {
@@ -636,12 +647,38 @@ export const StudentsManagementView: React.FC = () => {
     setBusy(false);
     setRecentCredentials((prev) => [...res.created, ...prev]);
     if (res.created.length > 0) {
-      addToast('success', `Provisioned ${res.created.length} students from CSV.`);
+      addToast(
+        'success',
+        res.skipped > 0
+          ? `Provisioned ${res.created.length} students (${res.skipped} already existed).`
+          : `Provisioned ${res.created.length} students from CSV.`
+      );
+    } else if (res.skipped > 0) {
+      addToast('info', `All ${res.skipped} students from CSV are already provisioned.`);
     }
     if (res.errors.length > 0) {
       addToast('error', res.errors[0]);
     }
     e.target.value = '';
+  };
+
+  const handleSyncKvsrRoster = async () => {
+    setBusy(true);
+    const res = await syncKvsrRosterToDb();
+    setBusy(false);
+    if (res.created > 0) {
+      addToast(
+        'success',
+        res.skipped > 0
+          ? `Synced ${res.created} new KVSR students to DB (${res.skipped} already active).`
+          : `Synced all ${res.created} KVSR students to DB.`
+      );
+    } else if (res.skipped > 0 && res.errors.length === 0) {
+      addToast('info', `All ${res.skipped} KVSR students are already synced to the database.`);
+    }
+    if (res.errors.length > 0) {
+      addToast('error', res.errors[0]);
+    }
   };
 
   const handleDownloadCredentialsCsv = (list: UserProfile[]) => {
@@ -676,10 +713,23 @@ export const StudentsManagementView: React.FC = () => {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSyncKvsrRoster}
+            disabled={busy || Boolean(rosterSyncProgress?.active)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#006a61] text-white text-xs sm:text-sm font-semibold hover:bg-[#005049] disabled:opacity-60 transition-colors"
+          >
+            <RefreshCw className={`w-4 h-4 ${rosterSyncProgress?.active ? 'animate-spin' : ''}`} />
+            <span>
+              {rosterSyncProgress?.active
+                ? `Syncing ${rosterSyncProgress.current}/${rosterSyncProgress.total}...`
+                : 'Sync 105 KVSR Roster'}
+            </span>
+          </button>
           <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] text-xs sm:text-sm font-semibold cursor-pointer hover:bg-[#e5eeff]">
             <Upload className="w-4 h-4" />
             <span>Upload CSV</span>
-            <input type="file" accept=".csv,text/csv" onChange={handleCsvUpload} className="sr-only" />
+            <input type="file" accept=".csv,text/csv" onChange={handleCsvUpload} disabled={busy || Boolean(rosterSyncProgress?.active)} className="sr-only" />
           </label>
           <button
             type="button"
@@ -765,7 +815,7 @@ export const StudentsManagementView: React.FC = () => {
           </div>
         </div>
         <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
-          CSV format: <span className="font-mono">Name, Roll No, Batch Name, Phone, Email</span>.
+          Supports simple CSV (<span className="font-mono">Name, Roll No, Batch Name, Phone, Email</span>) or credentials CSV (<span className="font-mono">Full Name, Student ID, Default Password, Roll No, Batches, Onboarding Status</span>).
         </p>
       </form>
 
@@ -847,7 +897,7 @@ export const StudentsManagementView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#eff4ff] dark:divide-[#102a36]">
-              {students.map((stu) => (
+              {displayedStudents.map((stu) => (
                 <tr key={stu.uid} className="hover:bg-[#eff4ff] dark:hover:bg-[#102a36]">
                   <td className="py-3 pr-4 font-mono font-semibold text-[#00242b] dark:text-[#eaf1ff] whitespace-nowrap">{stu.studentId}</td>
                   <td className="py-3 pr-4">
@@ -926,6 +976,30 @@ export const StudentsManagementView: React.FC = () => {
             </tbody>
           </table>
         </div>
+
+        {!isFiltering && students.length > displayedStudents.length && (
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#eff4ff] dark:border-[#102a36] text-xs">
+            <span className="text-[#41484a] dark:text-[#9eb5bd]">
+              Showing {displayedStudents.length} of {students.length} students
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => Math.min(students.length, prev + 30))}
+                className="px-3 py-1.5 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] font-semibold hover:bg-[#e5eeff]"
+              >
+                Show 30 more
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibleCount(students.length)}
+                className="px-3 py-1.5 rounded-lg bg-[#006a61] text-white font-semibold hover:bg-[#005049]"
+              >
+                Show all ({students.length})
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Printable ID Cards Modal */}

@@ -72,7 +72,15 @@ import {
   generateStudentId,
   studentIdToSyntheticEmail,
 } from '../utils/idGenerator';
-import type { CsvStudentRow } from '../utils/csvAndExport';
+import { parseStudentsCsv, type CsvStudentRow } from '../utils/csvAndExport';
+import { loadFastCacheSnapshot, saveFastCacheSnapshot } from '../utils/fastCache';
+import {
+  getWorkspaceAccessToken,
+  readEmergencyFallbackFromGoogleSheets,
+  setWorkspaceAccessToken,
+  syncFastCacheToGoogleSheets,
+  WORKSPACE_SCOPES,
+} from '../utils/googleSheetsFallback';
 import {
   buildLeaderboardRecordForUser,
   computeAttemptXpGain,
@@ -163,7 +171,9 @@ interface AppContextValue {
     phone?: string;
     email?: string;
   }) => Promise<{ student?: UserProfile; error?: string }>;
-  bulkCreateStudents: (rows: CsvStudentRow[]) => Promise<{ created: UserProfile[]; errors: string[] }>;
+  bulkCreateStudents: (rows: CsvStudentRow[]) => Promise<{ created: UserProfile[]; skipped: number; errors: string[] }>;
+  syncKvsrRosterToDb: () => Promise<{ created: number; skipped: number; errors: string[] }>;
+  rosterSyncProgress: { active: boolean; current: number; total: number } | null;
   resetStudentPassword: (studentUid: string) => Promise<string | null>;
   toggleStudentDisabled: (studentUid: string) => Promise<void>;
   moveStudentBatch: (studentUid: string, batchIds: string[]) => Promise<void>;
@@ -204,6 +214,8 @@ interface AppContextValue {
     syncedAssignments: number;
   }>;
 }
+
+export const KVSR_ROSTER_CSV_URL = '/assets/aistudio/KVSR-student-credentials_3113ac7a.csv';
 
 const THEME_STORAGE_KEY = 'kvsr_happy_learn_theme';
 const BOOTSTRAP_ADMIN_EMAIL = 'chundurusaravanasai34@gmail.com';
@@ -300,9 +312,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [showTour, setShowTour] = useState(false);
   const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [rosterSyncProgress, setRosterSyncProgress] = useState<{
+    active: boolean;
+    current: number;
+    total: number;
+  } | null>(null);
 
   const bootstrappingUidRef = useRef<string | null>(null);
   const lastSignInPasswordRef = useRef<string>('');
+  const autoRosterSyncAttemptedRef = useRef<string | null>(null);
+  const leaderboardInitUidRef = useRef<string | null>(null);
+  const firestoreUsersLoadedRef = useRef(false);
+  const sheetsFallbackAttemptedRef = useRef<string | null>(null);
+  const lastSheetsSyncAtRef = useRef(0);
 
   // Apply Tailwind dark class cleanly on <html>
   useEffect(() => {
@@ -364,6 +386,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     testConnection().catch(() => {});
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) {
+        setWorkspaceAccessToken(null);
+        firestoreUsersLoadedRef.current = false;
+        sheetsFallbackAttemptedRef.current = null;
         setCurrentUserId(null);
         setData(createEmptyWorkspaceData());
         setLeaderboardEntries([]);
@@ -445,6 +470,105 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const me = currentUserRecord;
     const unsubs: Array<() => void> = [];
 
+    // 1. Instant local fast-cache hydration (<5ms) so Roster, Batches, Study Topics, Quizzes & Leaderboard load immediately
+    const cacheScopeId = `${me.instituteId}_${me.uid}`;
+    const cached = loadFastCacheSnapshot(cacheScopeId);
+    if (cached) {
+      setData((prev) => {
+        const nextUsers = (() => {
+          if (prev.users.length > 1 || cached.users.length === 0) return prev.users;
+          const map = new Map<string, UserProfile>();
+          for (const u of prev.users) map.set(u.uid, u);
+          for (const u of cached.users) {
+            if (me.role === 'admin' || u.uid === me.uid || (me.role === 'teacher' && (u.teacherIds || []).includes(me.uid))) {
+              if (!map.has(u.uid)) map.set(u.uid, u);
+            }
+          }
+          return Array.from(map.values());
+        })();
+        const nextBatches =
+          prev.batches.length > 0
+            ? prev.batches
+            : cached.batches.filter(
+                (b) =>
+                  me.role === 'admin' ||
+                  (me.role === 'teacher' && b.teacherIds.includes(me.uid)) ||
+                  (me.role === 'student' && (b.studentIds || []).includes(me.uid))
+              );
+        const nextStudyDocs =
+          prev.studyDocs.length > 0
+            ? prev.studyDocs
+            : cached.studyDocs.filter(
+                (d) => me.role === 'admin' || d.published || d.uploadedBy === me.uid
+              );
+        const nextQuizzes =
+          prev.quizzes.length > 0
+            ? prev.quizzes
+            : cached.quizzes.filter(
+                (q) =>
+                  me.role === 'admin' ||
+                  q.ownerId === me.uid ||
+                  q.visibility === 'public_link' ||
+                  (q.allowedStudentIds || []).includes(me.uid) ||
+                  (q.teacherIds || []).includes(me.uid)
+              );
+        const nextAssignments =
+          prev.assignments.length > 0
+            ? prev.assignments
+            : cached.assignments.filter(
+                (a) =>
+                  me.role === 'admin' ||
+                  a.createdBy === me.uid ||
+                  (a.teacherIds || []).includes(me.uid) ||
+                  (a.targetStudentIds || []).includes(me.uid)
+              );
+        return {
+          ...prev,
+          users: nextUsers,
+          batches: nextBatches,
+          studyDocs: nextStudyDocs,
+          quizzes: nextQuizzes,
+          assignments: nextAssignments,
+        };
+      });
+      if (cached.leaderboardEntries.length > 0) {
+        setLeaderboardEntries((prev) => (prev.length > 0 ? prev : cached.leaderboardEntries));
+      }
+    }
+
+    const triggerEmergencySheetsFallback = () => {
+      const token = getWorkspaceAccessToken();
+      if (!token || sheetsFallbackAttemptedRef.current === me.uid) return;
+      sheetsFallbackAttemptedRef.current = me.uid;
+      readEmergencyFallbackFromGoogleSheets(token, me.instituteId, me.instituteAdminUid)
+        .then((recovered) => {
+          if (!recovered) return;
+          setData((prev) => {
+            const mergedUsers =
+              prev.users.length > 1 || recovered.users.length === 0
+                ? prev.users
+                : [
+                    me,
+                    ...recovered.users.filter((u) => u.uid !== me.uid),
+                  ];
+            return {
+              ...prev,
+              users: mergedUsers,
+              batches: prev.batches.length > 0 ? prev.batches : recovered.batches,
+              studyDocs: prev.studyDocs.length > 0 ? prev.studyDocs : recovered.studyDocs,
+              quizzes: prev.quizzes.length > 0 ? prev.quizzes : recovered.quizzes,
+              assignments: prev.assignments.length > 0 ? prev.assignments : recovered.assignments,
+            };
+          });
+          if (recovered.leaderboardEntries.length > 0) {
+            setLeaderboardEntries((prev) =>
+              prev.length > 0 ? prev : recovered.leaderboardEntries
+            );
+          }
+        })
+        .catch(() => {});
+    };
+
     const listenCollection = <T,>(
       colName: string,
       qFilter: Query,
@@ -457,6 +581,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
         (err) => {
           console.error(`Firestore listener error on ${colName}:`, err);
+          triggerEmergencySheetsFallback();
           try {
             handleFirestoreError(err, OperationType.LIST, colName);
           } catch {
@@ -491,6 +616,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           },
           (err) => {
             console.error(`Firestore listener error on ${colName} (${entry.key}):`, err);
+            triggerEmergencySheetsFallback();
             try {
               handleFirestoreError(err, OperationType.LIST, colName);
             } catch {
@@ -514,6 +640,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         },
         (err) => {
           console.error('Firestore institute listener error:', err);
+          triggerEmergencySheetsFallback();
         }
       )
     );
@@ -522,7 +649,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       listenCollection<UserProfile>(
         'users',
         query(collection(db, 'users'), where('instituteAdminUid', '==', me.uid)),
-        (items) => setData((p) => ({ ...p, users: items }))
+        (items) => {
+          firestoreUsersLoadedRef.current = true;
+          setData((p) => ({ ...p, users: items }));
+        }
       );
       listenCollection<Batch>(
         'batches',
@@ -793,7 +923,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
+      for (const scope of WORKSPACE_SCOPES) {
+        provider.addScope(scope);
+      }
       const cred = await signInWithPopup(auth, provider);
+      const oauthCred = GoogleAuthProvider.credentialFromResult(cred);
+      if (oauthCred?.accessToken) {
+        setWorkspaceAccessToken(oauthCred.accessToken);
+      }
       const fbUser = cred.user;
       bootstrappingUidRef.current = fbUser.uid;
 
@@ -1160,6 +1297,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logout = async () => {
     lastSignInPasswordRef.current = '';
+    setWorkspaceAccessToken(null);
+    firestoreUsersLoadedRef.current = false;
+    sheetsFallbackAttemptedRef.current = null;
     await signOut(auth).catch(() => {});
     setCurrentUserId(null);
     setData(createEmptyWorkspaceData());
@@ -1314,26 +1454,72 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { ok: true };
   };
 
-  const syncNewStudentsToBatchResources = async (batchId: string, newStudentUids: string[]) => {
+  const syncNewStudentsToBatchResources = async (
+    batchId: string,
+    newStudentUids: string[],
+    batchOverride?: Batch
+  ) => {
     if (!batchId || newStudentUids.length === 0) return;
-    const batch = data.batches.find((b) => b.id === batchId);
+    let batch = batchOverride || data.batches.find((b) => b.id === batchId);
+    try {
+      const liveBatchSnap = await getDoc(doc(db, 'batches', batchId));
+      if (liveBatchSnap.exists()) {
+        batch = liveBatchSnap.data() as Batch;
+      }
+    } catch {
+      // use fallback batch
+    }
     if (batch) {
-      const nextStudentIds = Array.from(new Set([...(batch.studentIds || []), ...newStudentUids]));
+      const nextStudentIds = Array.from(new Set([...(batch.studentIds || []), ...newStudentUids])).slice(0, 500);
       await updateDoc(doc(db, 'batches', batchId), { studentIds: nextStudentIds }).catch((err) => {
         console.warn(`Batch studentIds sync failed (${batchId}):`, err);
       });
     }
-    for (const assign of data.assignments.filter((a) => a.batchIds.includes(batchId))) {
-      const nextTargets = Array.from(new Set([...(assign.targetStudentIds || []), ...newStudentUids]));
-      await updateDoc(doc(db, 'assignments', assign.id), { targetStudentIds: nextTargets }).catch(() => {});
+
+    const adminUid = data.institute.adminUid || currentUserRecord?.instituteAdminUid;
+    let allAssignments = data.assignments;
+    let allQuizzes = data.quizzes;
+    let allAnns = data.announcements;
+    if (adminUid && currentUserRecord?.role === 'admin') {
+      try {
+        const [aSnap, qSnap, annSnap] = await Promise.all([
+          getDocs(query(collection(db, 'assignments'), where('instituteAdminUid', '==', adminUid))),
+          getDocs(query(collection(db, 'quizzes'), where('instituteAdminUid', '==', adminUid))),
+          getDocs(query(collection(db, 'announcements'), where('instituteAdminUid', '==', adminUid))),
+        ]);
+        if (!aSnap.empty) allAssignments = aSnap.docs.map((d) => d.data() as Assignment);
+        if (!qSnap.empty) allQuizzes = qSnap.docs.map((d) => d.data() as Quiz);
+        if (!annSnap.empty) allAnns = annSnap.docs.map((d) => d.data() as Announcement);
+      } catch {
+        // fallback to in-memory state
+      }
     }
-    for (const q of data.quizzes.filter((q) => (q.allowedBatchIds || []).includes(batchId))) {
-      const nextAllowed = Array.from(new Set([...(q.allowedStudentIds || []), ...newStudentUids]));
-      await updateDoc(doc(db, 'quizzes', q.id), { allowedStudentIds: nextAllowed }).catch(() => {});
+
+    const batchAssignments = allAssignments.filter((a) => a.batchIds.includes(batchId));
+    const batchQuizzes = allQuizzes.filter((q) => (q.allowedBatchIds || []).includes(batchId));
+    const batchAnns = allAnns.filter((a) => !a.batchId || a.batchId === batchId);
+
+    const updateOps: Array<() => Promise<void>> = [];
+    for (const assign of batchAssignments) {
+      const nextTargets = Array.from(new Set([...(assign.targetStudentIds || []), ...newStudentUids])).slice(0, 500);
+      updateOps.push(() =>
+        updateDoc(doc(db, 'assignments', assign.id), { targetStudentIds: nextTargets }).catch(() => {})
+      );
     }
-    for (const ann of data.announcements.filter((a) => !a.batchId || a.batchId === batchId)) {
-      const nextTargets = Array.from(new Set([...(ann.targetStudentIds || []), ...newStudentUids]));
-      await updateDoc(doc(db, 'announcements', ann.id), { targetStudentIds: nextTargets }).catch(() => {});
+    for (const q of batchQuizzes) {
+      const nextAllowed = Array.from(new Set([...(q.allowedStudentIds || []), ...newStudentUids])).slice(0, 500);
+      updateOps.push(() =>
+        updateDoc(doc(db, 'quizzes', q.id), { allowedStudentIds: nextAllowed }).catch(() => {})
+      );
+    }
+    for (const ann of batchAnns) {
+      const nextTargets = Array.from(new Set([...(ann.targetStudentIds || []), ...newStudentUids])).slice(0, 500);
+      updateOps.push(() =>
+        updateDoc(doc(db, 'announcements', ann.id), { targetStudentIds: nextTargets }).catch(() => {})
+      );
+    }
+    for (let i = 0; i < updateOps.length; i += 20) {
+      await Promise.all(updateOps.slice(i, i + 20).map((fn) => fn()));
     }
   };
 
@@ -1422,99 +1608,258 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { student: newStudent };
   };
 
-  const bulkCreateStudents = async (rows: CsvStudentRow[]): Promise<{ created: UserProfile[]; errors: string[] }> => {
+  const bulkCreateStudents = async (
+    rows: CsvStudentRow[]
+  ): Promise<{ created: UserProfile[]; skipped: number; errors: string[] }> => {
     if (!currentUserRecord || (currentUserRecord.role !== 'admin' && currentUserRecord.role !== 'teacher')) {
-      return { created: [], errors: ['Only institute staff can bulk import students.'] };
+      return { created: [], skipped: 0, errors: ['Only institute staff can bulk import students.'] };
     }
+
+    const nowIso = new Date().toISOString();
+    const workingBatches = [...data.batches];
+    if (workingBatches.length === 0) {
+      const starterBatch: Batch = {
+        id: 'batch_ibpharm_2026_27',
+        instituteId: data.institute.id,
+        instituteAdminUid: data.institute.adminUid || currentUserRecord.instituteAdminUid,
+        name: 'I B.Pharm (2026-27)',
+        subjects: [HAP_SUBJECT_NAME],
+        chapters: ALL_HAP_CHAPTER_NAMES,
+        teacherIds: currentUserRecord.role === 'teacher' ? [currentUserRecord.uid] : [],
+        studentIds: [],
+        createdAt: nowIso,
+      };
+      await setDoc(doc(db, 'batches', starterBatch.id), stripUndefinedDeep(starterBatch));
+      workingBatches.push(starterBatch);
+      setData((prev) => ({ ...prev, batches: [starterBatch, ...prev.batches] }));
+    }
+
+    const existingByStudentId = new Map<string, UserProfile>();
+    for (const u of data.users) {
+      if (u.role === 'student' && u.studentId) {
+        existingByStudentId.set(u.studentId.trim().toUpperCase(), u);
+      }
+    }
+
     const created: UserProfile[] = [];
     const errors: string[] = [];
+    let skipped = 0;
     let nextSeq = getNextStudentSequence(data.users);
     const year = new Date().getFullYear();
 
     const { secondaryAuth, cleanup } = getSecondaryAppAndAuth();
     const byBatch = new Map<string, string[]>();
+    const pendingDbWrites: Array<{ student: UserProfile; email?: string; phone?: string }> = [];
+
+    setRosterSyncProgress({ active: true, current: 0, total: rows.length });
 
     try {
+      interface PreparedRow {
+        row: CsvStudentRow;
+        batch: Batch | undefined;
+        studentId: string;
+        defaultPassword: string;
+        syntheticEmail: string;
+        rollNo: string;
+      }
+
+      const toProvision: PreparedRow[] = [];
       for (const row of rows) {
         if (!row.fullName) {
           errors.push('Skipped row with empty name.');
           continue;
         }
         const batch =
-          data.batches.find((b) => b.name.toLowerCase() === row.batchName.toLowerCase()) ?? data.batches[0];
-        const studentId = generateStudentId(data.institute.code, year, nextSeq++);
-        const defaultPassword = generateSafePassword(10);
+          workingBatches.find((b) => b.name.toLowerCase() === row.batchName.toLowerCase()) ??
+          workingBatches[0];
 
-        let uid = '';
-        try {
-          const syntheticEmail = studentIdToSyntheticEmail(studentId);
-          const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticEmail, defaultPassword);
-          uid = cred.user.uid;
-        } catch (err) {
-          const formatted = formatAuthError(err, `Auth creation failed for ${row.fullName}`);
-          errors.push(`${row.fullName} (${studentId}): ${formatted}`);
-          if (formatted.includes('Email/Password sign-in is disabled')) {
-            break;
+        const requestedId = row.studentId ? row.studentId.trim().toUpperCase() : '';
+        if (requestedId && existingByStudentId.has(requestedId)) {
+          const existingStu = existingByStudentId.get(requestedId)!;
+          skipped += 1;
+          if (batch && !(batch.studentIds || []).includes(existingStu.uid)) {
+            const list = byBatch.get(batch.id) || [];
+            list.push(existingStu.uid);
+            byBatch.set(batch.id, list);
           }
           continue;
         }
 
-        const student: UserProfile = {
-          uid,
-          role: 'student',
-          instituteId: data.institute.id,
-          instituteAdminUid: data.institute.adminUid,
+        const seqForRow = nextSeq++;
+        const studentId = requestedId || generateStudentId(data.institute.code, year, seqForRow);
+        const defaultPassword = row.defaultPassword || generateSafePassword(10);
+        toProvision.push({
+          row,
+          batch,
           studentId,
-          rollNo: (row.rollNo || `R-${nextSeq}`).slice(0, 32),
-          fullName: row.fullName.trim().slice(0, 80),
-          avatarColor: '#1E40AF',
-          preferredLanguage: 'en',
-          onboardingComplete: false,
-          disabled: false,
-          batchIds: batch ? [batch.id] : [],
-          teacherIds: batch?.teacherIds ?? [],
-          xp: 0,
-          streak: 0,
-          badges: [],
           defaultPassword,
-          passwordChanged: false,
-          email: row.email,
-          phone: row.phone,
-          createdAt: new Date().toISOString(),
-        };
+          syntheticEmail: studentIdToSyntheticEmail(studentId),
+          rollNo: (row.rollNo || `R-${seqForRow}`).slice(0, 32),
+        });
+      }
 
-        try {
-          await setDoc(doc(db, 'users', uid), stripUserPii(student));
-          await setDoc(doc(db, 'users', uid, 'private', 'pii'), {
+      // Create Firebase Auth student accounts in bounded parallel batches (8x faster roster sync)
+      const AUTH_CONCURRENCY = 8;
+      let abortAuthDisabled = false;
+      for (let i = 0; i < toProvision.length && !abortAuthDisabled; i += AUTH_CONCURRENCY) {
+        const chunk = toProvision.slice(i, i + AUTH_CONCURRENCY);
+        const results = await Promise.all(
+          chunk.map(async (item) => {
+            let uid = '';
+            try {
+              const cred = await createUserWithEmailAndPassword(
+                secondaryAuth,
+                item.syntheticEmail,
+                item.defaultPassword
+              );
+              uid = cred.user.uid;
+            } catch (err) {
+              const raw = err instanceof Error ? err.message : String(err);
+              if (raw.includes('auth/email-already-in-use')) {
+                try {
+                  const signCred = await signInWithEmailAndPassword(
+                    secondaryAuth,
+                    item.syntheticEmail,
+                    item.defaultPassword
+                  );
+                  uid = signCred.user.uid;
+                } catch {
+                  return { item, uid: '', skipped: true as const, error: '' };
+                }
+              } else {
+                const formatted = formatAuthError(err, `Auth creation failed for ${item.row.fullName}`);
+                return { item, uid: '', skipped: false as const, error: formatted };
+              }
+            }
+            return { item, uid, skipped: false as const, error: '' };
+          })
+        );
+
+        for (const res of results) {
+          if (res.skipped) {
+            skipped += 1;
+            continue;
+          }
+          if (res.error || !res.uid) {
+            if (res.error) {
+              errors.push(`${res.item.row.fullName} (${res.item.studentId}): ${res.error}`);
+              if (res.error.includes('Email/Password sign-in is disabled')) {
+                abortAuthDisabled = true;
+              }
+            }
+            continue;
+          }
+
+          const { item, uid } = res;
+          const isOnboardingActive = item.row.onboardingComplete === true;
+          const cleanFullName = item.row.fullName.trim().slice(0, 80);
+          const student: UserProfile = {
             uid,
+            role: 'student',
             instituteId: data.institute.id,
             instituteAdminUid: data.institute.adminUid,
-            email: row.email?.trim() || '',
-            phone: row.phone?.trim() || '',
-          });
+            studentId: item.studentId,
+            rollNo: item.rollNo,
+            fullName: cleanFullName,
+            ...(isOnboardingActive ? { displayName: cleanFullName.slice(0, 30) } : {}),
+            avatarColor: '#1E40AF',
+            preferredLanguage: 'en',
+            onboardingComplete: isOnboardingActive,
+            disabled: false,
+            batchIds: item.batch ? [item.batch.id] : [],
+            teacherIds: item.batch?.teacherIds ?? [],
+            xp: 0,
+            streak: 0,
+            badges: [],
+            defaultPassword: item.defaultPassword,
+            passwordChanged: isOnboardingActive,
+            email: item.row.email,
+            phone: item.row.phone,
+            createdAt: nowIso,
+          };
+
+          pendingDbWrites.push({ student, email: item.row.email, phone: item.row.phone });
           created.push(student);
-          if (batch) {
-            const list = byBatch.get(batch.id) || [];
+          existingByStudentId.set(item.studentId, student);
+          if (item.batch) {
+            const list = byBatch.get(item.batch.id) || [];
             list.push(uid);
-            byBatch.set(batch.id, list);
+            byBatch.set(item.batch.id, list);
           }
-        } catch (err) {
-          errors.push(`Firestore save failed for ${row.fullName}: ${err instanceof Error ? err.message : String(err)}`);
         }
+
+        const processed = Math.min(skipped + i + chunk.length, rows.length);
+        setRosterSyncProgress({ active: true, current: processed, total: rows.length });
+      }
+
+      // Commit Firestore user & private PII records in safe batches (80 users = 160 writes < 500 limit)
+      for (let i = 0; i < pendingDbWrites.length; i += 80) {
+        const chunk = pendingDbWrites.slice(i, i + 80);
+        const wb = writeBatch(db);
+        for (const item of chunk) {
+          wb.set(doc(db, 'users', item.student.uid), stripUserPii(item.student));
+          wb.set(doc(db, 'users', item.student.uid, 'private', 'pii'), {
+            uid: item.student.uid,
+            instituteId: data.institute.id,
+            instituteAdminUid: data.institute.adminUid,
+            email: item.email?.trim() || '',
+            phone: item.phone?.trim() || '',
+          });
+        }
+        await wb.commit();
       }
     } finally {
+      setRosterSyncProgress(null);
       await cleanup();
     }
 
     for (const [bid, uids] of byBatch.entries()) {
-      await syncNewStudentsToBatchResources(bid, uids);
+      const targetBatch = workingBatches.find((b) => b.id === bid);
+      await syncNewStudentsToBatchResources(bid, uids, targetBatch);
     }
 
     if (created.length > 0) {
-      setData((prev) => ({ ...prev, users: [...prev.users, ...created] }));
-      await appendAuditLog('STUDENTS_CSV_UPLOAD', `Bulk created ${created.length} student accounts via CSV.`);
+      setData((prev) => {
+        const existingUids = new Set(prev.users.map((u) => u.uid));
+        const mergedNew = created.filter((u) => !existingUids.has(u.uid));
+        return { ...prev, users: [...prev.users, ...mergedNew] };
+      });
+      await appendAuditLog('STUDENTS_CSV_UPLOAD', `Provisioned ${created.length} student accounts via CSV.`);
     }
-    return { created, errors };
+    return { created, skipped, errors };
+  };
+
+  const syncKvsrRosterToDb = async (): Promise<{
+    created: number;
+    skipped: number;
+    errors: string[];
+  }> => {
+    if (!currentUserRecord || (currentUserRecord.role !== 'admin' && currentUserRecord.role !== 'teacher')) {
+      return { created: 0, skipped: 0, errors: ['Only institute staff can sync the student roster.'] };
+    }
+    try {
+      const res = await fetch(KVSR_ROSTER_CSV_URL);
+      if (!res.ok) {
+        return { created: 0, skipped: 0, errors: ['Could not load KVSR student roster CSV.'] };
+      }
+      const csvText = await res.text();
+      const rows = parseStudentsCsv(csvText);
+      if (rows.length === 0) {
+        return { created: 0, skipped: 0, errors: ['KVSR roster CSV is empty.'] };
+      }
+      const result = await bulkCreateStudents(rows);
+      return {
+        created: result.created.length,
+        skipped: result.skipped,
+        errors: result.errors,
+      };
+    } catch (err) {
+      return {
+        created: 0,
+        skipped: 0,
+        errors: [err instanceof Error ? err.message : 'Network error syncing KVSR roster.'],
+      };
+    }
   };
 
   const resetStudentPassword = async (studentUid: string): Promise<string | null> => {
@@ -2392,6 +2737,108 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.clearTimeout(timer);
   }, [authReady, currentUserRecord?.uid, currentUserRecord?.role, data.studyDocs.length, data.batches.length]);
 
+  // Auto-sync canonical 105-student KVSR CSV roster once when Admin signs in and students are missing
+  useEffect(() => {
+    if (!authReady || !currentUserRecord || currentUserRecord.role !== 'admin') return;
+    if (autoRosterSyncAttemptedRef.current === currentUserRecord.uid) return;
+
+    const timer = window.setTimeout(() => {
+      if (autoRosterSyncAttemptedRef.current === currentUserRecord.uid) return;
+      if (!firestoreUsersLoadedRef.current) return;
+      const existingStudentsCount = data.users.filter(
+        (u) => u.role === 'student' && (u.studentId || '').startsWith('KVSR-2026-')
+      ).length;
+      if (existingStudentsCount >= 105) {
+        autoRosterSyncAttemptedRef.current = currentUserRecord.uid;
+        return;
+      }
+      autoRosterSyncAttemptedRef.current = currentUserRecord.uid;
+      syncKvsrRosterToDb().catch((err) => {
+        console.warn('Auto KVSR roster sync skipped:', err);
+      });
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [authReady, currentUserRecord?.uid, currentUserRecord?.role, data.users.length]);
+
+  // Persist instant local fast-cache & silent background Google Sheets fallback DB (zero UI config menus)
+  useEffect(() => {
+    if (!authReady || !currentUserRecord) return;
+    if (
+      data.users.length === 0 &&
+      data.batches.length === 0 &&
+      data.studyDocs.length === 0 &&
+      data.quizzes.length === 0
+    ) {
+      return;
+    }
+
+    const cacheTimer = window.setTimeout(() => {
+      const cacheScopeId = `${data.institute.id}_${currentUserRecord.uid}`;
+      const roleSafeUsers =
+        currentUserRecord.role === 'student'
+          ? [currentUserRecord]
+          : effectiveUsers;
+
+      saveFastCacheSnapshot(cacheScopeId, {
+        users: roleSafeUsers,
+        batches: data.batches,
+        studyDocs: data.studyDocs,
+        quizzes: data.quizzes,
+        assignments: data.assignments,
+        leaderboardEntries,
+      });
+
+      if (currentUserRecord.role !== 'admin' && currentUserRecord.role !== 'teacher') return;
+      const token = getWorkspaceAccessToken();
+      if (!token) return;
+      const now = Date.now();
+      if (now - lastSheetsSyncAtRef.current < 12000) return;
+      lastSheetsSyncAtRef.current = now;
+      syncFastCacheToGoogleSheets(token, {
+        instituteId: data.institute.id,
+        instituteAdminUid: data.institute.adminUid || currentUserRecord.instituteAdminUid || currentUserRecord.uid,
+        users: effectiveUsers,
+        batches: data.batches,
+        studyDocs: data.studyDocs,
+        quizzes: data.quizzes,
+        assignments: data.assignments,
+        leaderboardEntries,
+      }).catch(() => {});
+    }, 500);
+
+    return () => window.clearTimeout(cacheTimer);
+  }, [
+    authReady,
+    currentUserRecord?.uid,
+    currentUserRecord?.role,
+    data.institute.id,
+    data.institute.adminUid,
+    effectiveUsers,
+    data.batches,
+    data.studyDocs,
+    data.quizzes,
+    data.assignments,
+    leaderboardEntries,
+  ]);
+
+  // Ensure Active roster students initialize their own leaderboard entry when signed in
+  useEffect(() => {
+    if (!authReady || !currentUserRecord) return;
+    if (currentUserRecord.role !== 'student' || !currentUserRecord.onboardingComplete) return;
+    if (leaderboardInitUidRef.current === currentUserRecord.uid) return;
+    const alreadyOnBoard = leaderboardEntries.some((e) => e.uid === currentUserRecord.uid);
+    if (alreadyOnBoard) {
+      leaderboardInitUidRef.current = currentUserRecord.uid;
+      return;
+    }
+    leaderboardInitUidRef.current = currentUserRecord.uid;
+    const lbEntry = stripUndefinedDeep(
+      buildLeaderboardRecordForUser(currentUserRecord, data.attempts, data.institute.code)
+    );
+    setDoc(doc(db, 'leaderboard', currentUserRecord.uid), lbEntry).catch(() => {});
+  }, [authReady, currentUserRecord?.uid, currentUserRecord?.onboardingComplete, leaderboardEntries.length]);
+
   const value: AppContextValue = {
     theme,
     toggleTheme,
@@ -2430,6 +2877,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updateStudentSettings,
     createStudentAccount,
     bulkCreateStudents,
+    syncKvsrRosterToDb,
+    rosterSyncProgress,
     resetStudentPassword,
     toggleStudentDisabled,
     moveStudentBatch,

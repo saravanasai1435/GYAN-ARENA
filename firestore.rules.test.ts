@@ -38,3 +38,19 @@ test('firestore.rules covers all 17 blueprint paths and blocks privilege escalat
   assert.equal(rules.includes("incoming().xp == existing().xp"), true);
   assert.equal(rules.includes("incoming().score == existing().score"), true);
 });
+
+test('firestore.rules allow list rules support static array-contains query evaluation cleanly', () => {
+  const listBlocks = rules.match(/allow list:[\s\S]*?;/g) || [];
+  assert.ok(listBlocks.length >= 10);
+  for (const block of listBlocks) {
+    assert.equal(
+      /is list\s*&&\s*request\.auth\.uid in/.test(block),
+      false,
+      `allow list block breaks Firestore array-contains query analysis:\n${block}`
+    );
+  }
+  assert.equal(rules.includes('request.auth.uid in resource.data.studentIds'), true);
+  assert.equal(rules.includes('request.auth.uid in resource.data.allowedStudentIds'), true);
+  assert.equal(rules.includes('request.auth.uid in resource.data.targetStudentIds'), true);
+  assert.equal(rules.includes('request.auth.uid in resource.data.teacherIds'), true);
+});

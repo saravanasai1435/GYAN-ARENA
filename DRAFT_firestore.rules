@@ -479,7 +479,7 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         resource.data.uid == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
-        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds)
+        request.auth.uid in resource.data.teacherIds
       );
       allow create: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && incoming().uid == userId && (
         (incoming().role == 'admin' && request.auth.uid == userId && incoming().instituteAdminUid == request.auth.uid && (isBootstrapAdmin() || isAdminDoc())) ||
@@ -533,8 +533,8 @@ service cloud.firestore {
       );
       allow list: if isSignedIn() && (
         resource.data.instituteAdminUid == request.auth.uid ||
-        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds) ||
-        (resource.data.studentIds is list && request.auth.uid in resource.data.studentIds)
+        request.auth.uid in resource.data.teacherIds ||
+        request.auth.uid in resource.data.studentIds
       );
       allow create: if isSignedIn() && isValidId(batchId) && isValidBatch(incoming()) &&
         isStaffInInstitute(incoming().instituteId) && incoming().id == batchId;
@@ -559,8 +559,8 @@ service cloud.firestore {
         resource.data.ownerId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
         resource.data.visibility == 'public_link' ||
-        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds) ||
-        (resource.data.allowedStudentIds is list && request.auth.uid in resource.data.allowedStudentIds)
+        request.auth.uid in resource.data.teacherIds ||
+        request.auth.uid in resource.data.allowedStudentIds
       );
       allow create: if isSignedIn() && isValidId(quizId) && isValidQuiz(incoming()) &&
         incoming().ownerId == request.auth.uid && incoming().id == quizId &&
@@ -585,7 +585,7 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         resource.data.userId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
-        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds)
+        request.auth.uid in resource.data.teacherIds
       );
       allow create: if isSignedIn() && isValidId(attemptId) && isValidAttempt(incoming()) &&
         incoming().userId == request.auth.uid && incoming().id == attemptId &&
@@ -614,7 +614,7 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         resource.data.userId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
-        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds)
+        request.auth.uid in resource.data.teacherIds
       );
       allow create, update: if isSignedIn() && isValidId(statId) && isValidChapterStat(incoming()) &&
         incoming().userId == request.auth.uid && incoming().id == statId &&
@@ -628,8 +628,8 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         resource.data.createdBy == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
-        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds) ||
-        (resource.data.targetStudentIds is list && request.auth.uid in resource.data.targetStudentIds)
+        request.auth.uid in resource.data.teacherIds ||
+        request.auth.uid in resource.data.targetStudentIds
       );
       allow create: if isSignedIn() && isValidId(assignmentId) && isValidAssignment(incoming()) &&
         isStaffInInstitute(incoming().instituteId) && incoming().createdBy == request.auth.uid && incoming().id == assignmentId;
@@ -652,7 +652,7 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         resource.data.userId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
-        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds)
+        request.auth.uid in resource.data.teacherIds
       );
       allow create: if isSignedIn() && isValidId(submissionId) && isValidSubmission(incoming()) &&
         incoming().userId == request.auth.uid && incoming().id == submissionId &&
@@ -742,8 +742,8 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         resource.data.authorId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
-        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds) ||
-        (resource.data.targetStudentIds is list && request.auth.uid in resource.data.targetStudentIds)
+        request.auth.uid in resource.data.teacherIds ||
+        request.auth.uid in resource.data.targetStudentIds
       );
       allow create: if isSignedIn() && isValidId(announcementId) && isValidAnnouncement(incoming()) &&
         isStaffInInstitute(incoming().instituteId) && incoming().authorId == request.auth.uid && incoming().id == announcementId;
@@ -819,7 +819,7 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         resource.data.uploadedBy == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
-        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds) ||
+        request.auth.uid in resource.data.teacherIds ||
         resource.data.published == true
       );
       allow create: if isSignedIn() && isValidId(docId) && isValidStudyDoc(incoming()) &&

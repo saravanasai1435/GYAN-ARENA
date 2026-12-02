@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   generateStudentId,
   generateSafePassword,
@@ -83,6 +85,17 @@ import {
   buildAdaptiveHapRetakeQuestions,
   decideAdaptiveDifficulty,
 } from './hapAdaptiveFallback';
+import {
+  clearFastCacheSnapshot,
+  loadFastCacheSnapshot,
+  saveFastCacheSnapshot,
+} from './fastCache';
+import {
+  getWorkspaceAccessToken,
+  parseSheetTablesToDataset,
+  serializeDatasetToSheetTables,
+  setWorkspaceAccessToken,
+} from './googleSheetsFallback';
 import type { Attempt, AttemptAnswer, Batch, Flashcard, LeaderboardEntry, Quiz, StudyDoc, UserProfile } from '../types';
 
 test('generateStudentId formats INSTCODE-YYYY-0001 cleanly', () => {
@@ -1879,4 +1892,253 @@ test('computeStudentLevelingSummary & buildGlobalLeaderboard count only best per
   assert.equal(summary.totalXp, 110);
   assert.equal(summary.avgAccuracy, 100);
 });
+
+test('KVSR-student-credentials CSV parses all 105 student accounts within Firestore validation bounds', () => {
+  const csvPath = path.resolve(process.cwd(), 'public/assets/aistudio/KVSR-student-credentials_3113ac7a.csv');
+  const csvText = fs.readFileSync(csvPath, 'utf8');
+  const rows = parseStudentsCsv(csvText);
+
+  assert.equal(rows.length, 105);
+
+  // First student (Pending First Login)
+  assert.equal(rows[0].fullName, 'ALLADA CHANDRA KRANTHI NAIDU');
+  assert.equal(rows[0].studentId, 'KVSR-2026-0001');
+  assert.equal(rows[0].defaultPassword, 'GyanDemo26');
+  assert.equal(rows[0].rollNo, 'Y26BPH140001 (Adm 2377)');
+  assert.equal(rows[0].batchName, 'I B.Pharm (2026-27)');
+  assert.equal(rows[0].onboardingComplete, false);
+
+  // Second student (Active)
+  assert.equal(rows[1].fullName, 'GADDIPATI RAM TEJESWAR');
+  assert.equal(rows[1].studentId, 'KVSR-2026-0002');
+  assert.equal(rows[1].defaultPassword, 'Kvsr2378P');
+  assert.equal(rows[1].rollNo, 'Y26BPH140002 (Adm 2378)');
+  assert.equal(rows[1].onboardingComplete, true);
+
+  // Last student (Active)
+  const last = rows[104];
+  assert.equal(last.fullName, 'YELUBANDI BHAVYA SUDHA SAHITHI');
+  assert.equal(last.studentId, 'KVSR-2026-0105');
+  assert.equal(last.defaultPassword, 'Kvsr2481P');
+  assert.equal(last.rollNo, 'Y26BPH140105 (Adm 2481)');
+  assert.equal(last.batchName, 'I B.Pharm (2026-27)');
+  assert.equal(last.onboardingComplete, true);
+
+  // Validate uniqueness and Firestore rules field length constraints across all 105 accounts
+  const seenIds = new Set<string>();
+  for (const row of rows) {
+    assert.ok(row.studentId && row.studentId.startsWith('KVSR-2026-'), `Invalid ID: ${row.studentId}`);
+    assert.equal(seenIds.has(row.studentId!), false, `Duplicate ID: ${row.studentId}`);
+    seenIds.add(row.studentId!);
+    assert.ok(row.fullName.length >= 2 && row.fullName.length <= 80, `Invalid fullName length: ${row.fullName}`);
+    assert.ok(row.rollNo.length <= 32, `RollNo exceeds 32 chars: ${row.rollNo}`);
+    assert.ok(row.defaultPassword && row.defaultPassword.length >= 8, `Weak/missing password for ${row.studentId}`);
+  }
+});
+
+test('fastCache strips sensitive PII fields and preserves fast-load roster, batches, docs, quizzes, assignments & leaderboard', () => {
+  const store = new Map<string, string>();
+  const mockStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+    getItem: (k) => store.get(k) ?? null,
+    setItem: (k, v) => {
+      store.set(k, v);
+    },
+    removeItem: (k) => {
+      store.delete(k);
+    },
+  };
+
+  const scopeId = 'inst_kvsr_adm1';
+  const stu: UserProfile = {
+    uid: 'stu_1',
+    role: 'student',
+    instituteId: 'inst_kvsr',
+    instituteAdminUid: 'adm1',
+    studentId: 'KVSR-2026-0001',
+    fullName: 'Aarav Sharma',
+    displayName: 'Aarav_S',
+    email: 'aarav@example.com',
+    phone: '9876543210',
+    defaultPassword: 'SecretPassword99',
+    passwordChanged: false,
+    rollNo: 'Y26BPH140001',
+    batchIds: ['b1'],
+    xp: 250,
+    streak: 4,
+    badges: [],
+    disabled: false,
+    onboardingComplete: true,
+    createdAt: '2026-12-01T00:00:00Z',
+  };
+  const batch: Batch = {
+    id: 'b1',
+    instituteId: 'inst_kvsr',
+    instituteAdminUid: 'adm1',
+    name: 'I B.Pharm (2026-27)',
+    subjects: ['HAP'],
+    chapters: ['Intro'],
+    teacherIds: ['t1'],
+    studentIds: ['stu_1'],
+    createdAt: '2026-12-01T00:00:00Z',
+  };
+  const lb: LeaderboardEntry = {
+    uid: 'stu_1',
+    instituteId: 'inst_kvsr',
+    instituteCode: 'KVSR',
+    displayName: 'Aarav_S',
+    avatarColor: '#1E40AF',
+    batchIds: ['b1'],
+    totalXp: 250,
+    quizXp: 200,
+    battleXp: 50,
+    quizCount: 3,
+    battlePlayed: 1,
+    battleWins: 1,
+    avgAccuracy: 92,
+    level: 2,
+    levelTitle: 'Apprentice',
+    isPublic: true,
+    updatedAt: '2026-12-01T00:00:00Z',
+  };
+
+  const saved = saveFastCacheSnapshot(
+    scopeId,
+    {
+      users: [stu],
+      batches: [batch],
+      studyDocs: [],
+      quizzes: [],
+      assignments: [],
+      leaderboardEntries: [lb],
+    },
+    mockStorage
+  );
+  assert.equal(saved, true);
+
+  const loaded = loadFastCacheSnapshot(scopeId, mockStorage);
+  assert.ok(loaded);
+  assert.equal(loaded.users.length, 1);
+  assert.equal(loaded.users[0].fullName, 'Aarav Sharma');
+  assert.equal(loaded.users[0].defaultPassword, undefined);
+  assert.equal(loaded.users[0].email, undefined);
+  assert.equal(loaded.users[0].phone, undefined);
+  assert.equal(loaded.batches[0].name, 'I B.Pharm (2026-27)');
+  assert.equal(loaded.leaderboardEntries[0].totalXp, 250);
+
+  clearFastCacheSnapshot(scopeId, mockStorage);
+  assert.equal(loadFastCacheSnapshot(scopeId, mockStorage), null);
+});
+
+test('googleSheetsFallback serializes, splits >45k quiz payloads, deduplicates appended rows, and clears memory tokens', () => {
+  setWorkspaceAccessToken('ya29.test_token_123');
+  assert.equal(getWorkspaceAccessToken(), 'ya29.test_token_123');
+  setWorkspaceAccessToken(null);
+  assert.equal(getWorkspaceAccessToken(), null);
+
+  const bundle = buildCanonicalHapSeedBundle({
+    instituteId: 'inst_kvsr',
+    instituteAdminUid: 'adm_kvsr',
+    staffUid: 'teacher_1',
+    staffName: 'KVSR Faculty',
+    batchIds: ['b1'],
+    teacherIds: ['teacher_1'],
+    studentIds: ['stu_1'],
+  });
+
+  // Make one quiz intentionally exceed 45,000 chars of questions JSON to test 2-cell splitting
+  const hugeQuiz: Quiz = {
+    ...bundle.quizzes[0],
+    id: 'quiz_huge_test',
+    questions: Array.from({ length: 90 }, (_, i) => ({
+      ...bundle.quizzes[0].questions[0],
+      id: `hq_${i}`,
+      question: `Clinical anatomy assessment question #${i}: ${'explain homeostasis feedback loop mechanism '.repeat(8)}`,
+    })),
+  };
+  assert.ok(JSON.stringify(hugeQuiz.questions).length > 45000);
+
+  const rosterUser: UserProfile = {
+    uid: 'stu_1',
+    role: 'student',
+    instituteId: 'inst_kvsr',
+    instituteAdminUid: 'adm_kvsr',
+    studentId: 'KVSR-2026-0001',
+    fullName: 'ALLADA CHANDRA KRANTHI NAIDU',
+    displayName: 'Chandra',
+    rollNo: 'Y26BPH140001',
+    batchIds: ['b1'],
+    xp: 120,
+    streak: 2,
+    battleWins: 1,
+    badges: [],
+    disabled: false,
+    onboardingComplete: true,
+    createdAt: '2026-12-01T00:00:00Z',
+  };
+  const batch: Batch = {
+    id: 'b1',
+    instituteId: 'inst_kvsr',
+    instituteAdminUid: 'adm_kvsr',
+    name: 'I B.Pharm (2026-27)',
+    subjects: ['Human Anatomy & Physiology'],
+    chapters: ['Introduction to Human Body'],
+    teacherIds: ['teacher_1'],
+    studentIds: ['stu_1'],
+    createdAt: '2026-12-01T00:00:00Z',
+  };
+  const lb: LeaderboardEntry = {
+    uid: 'stu_1',
+    instituteId: 'inst_kvsr',
+    instituteCode: 'KVSR',
+    displayName: 'Chandra',
+    avatarColor: '#1E40AF',
+    batchIds: ['b1'],
+    totalXp: 120,
+    quizXp: 120,
+    battleXp: 0,
+    quizCount: 2,
+    battlePlayed: 0,
+    battleWins: 0,
+    avgAccuracy: 85,
+    level: 1,
+    levelTitle: 'Initiate',
+    isPublic: true,
+    updatedAt: '2026-12-01T00:00:00Z',
+  };
+
+  const tables = serializeDatasetToSheetTables({
+    instituteId: 'inst_kvsr',
+    instituteAdminUid: 'adm_kvsr',
+    users: [rosterUser],
+    batches: [batch],
+    studyDocs: bundle.studyDocs.slice(0, 2),
+    quizzes: [hugeQuiz, bundle.quizzes[1]],
+    assignments: bundle.assignments.slice(0, 2),
+    leaderboardEntries: [lb],
+  });
+
+  // Verify 2-part cell splitting occurred for hugeQuiz
+  const hugeQuizRow = tables.quizzes.find((r) => r[0] === 'quiz_huge_test');
+  assert.ok(hugeQuizRow);
+  assert.equal(hugeQuizRow[12].length, 45000);
+  assert.ok(hugeQuizRow[13].length > 0);
+
+  // Simulate an appended update row with higher XP for the same student uid (last row should win)
+  const updatedRosterRow = [...tables.roster[1]];
+  updatedRosterRow[12] = '490';
+  tables.roster.push(updatedRosterRow);
+
+  const parsed = parseSheetTablesToDataset(tables, 'inst_kvsr', 'adm_kvsr');
+  assert.equal(parsed.users.length, 1);
+  assert.equal(parsed.users[0].xp, 490);
+  assert.equal(parsed.batches.length, 1);
+  assert.equal(parsed.studyDocs.length, 2);
+  assert.equal(parsed.quizzes.length, 2);
+  const restoredHugeQuiz = parsed.quizzes.find((q) => q.id === 'quiz_huge_test');
+  assert.equal(restoredHugeQuiz?.questions.length, 90);
+  assert.equal(parsed.assignments.length, 2);
+  assert.equal(parsed.leaderboardEntries[0].totalXp, 120);
+});
+
+
 
