@@ -135,7 +135,7 @@ export const GlobalLeaderboardCard: React.FC<GlobalLeaderboardCardProps> = ({
       <div className="hidden sm:block sm:col-span-2 text-right font-mono tabular-nums text-[#41484a] dark:text-[#9eb5bd]">
         <span>{entry.quizXp.toLocaleString()} XP</span>
         <span className="block text-[10px] text-[#71787a]">
-          {entry.quizCount} {entry.quizCount === 1 ? 'quiz' : 'quizzes'}
+          {entry.quizCount} {entry.quizCount === 1 ? 'quiz' : 'quizzes'} · {entry.avgAccuracy}% best
         </span>
       </div>
 
@@ -171,7 +171,7 @@ export const GlobalLeaderboardCard: React.FC<GlobalLeaderboardCardProps> = ({
             Global Leaderboard
           </h2>
           <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
-            Top performers ranked by total XP earned from quizzes and battle rooms ·{' '}
+            Ranked by your best performance per topic/quiz + battle room XP ·{' '}
             <span className="font-mono tabular-nums">
               {leaderboard.totalRankedStudents} ranked · {leaderboard.activePerformersCount} active
             </span>

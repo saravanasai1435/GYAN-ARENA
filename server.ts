@@ -257,7 +257,7 @@ async function createServer() {
     const room: ServerBattleRoom = {
       id: `room_${Date.now()}`,
       code,
-      instituteId: instituteId || 'inst_kvsr_demo',
+      instituteId: instituteId || 'inst_kvsr_main',
       hostId,
       quiz,
       maxPlayers: Math.max(2, Math.min(50, Number(maxPlayers) || 20)),

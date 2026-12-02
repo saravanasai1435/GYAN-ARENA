@@ -26,7 +26,7 @@ import {
 } from './quizScoring';
 import { scheduleNextLeitnerBox, getDueFlashcards } from './leitner';
 import { parseStudentsCsv, exportRowsToCsv } from './csvAndExport';
-import { createDemoSeedData } from '../data/seedData';
+import { createEmptyWorkspaceData } from '../data/seedData';
 import {
   buildProviderOrder,
   extractJsonObject,
@@ -73,6 +73,16 @@ import {
 } from './clanAndAdaptive';
 import { looksLikeHtmlResponse, parseJsonResponseSafe, toNetlifyFunctionFallbackUrl } from './safeJson';
 import netlifyApiHandler from '../../netlify/functions/api';
+import {
+  ALL_HAP_CURATED_QUESTIONS,
+  HAP_CHAPTER_SEEDS,
+  NO_DEADLINE_ISO,
+  buildCanonicalHapSeedBundle,
+} from '../data/hapCurriculum';
+import {
+  buildAdaptiveHapRetakeQuestions,
+  decideAdaptiveDifficulty,
+} from './hapAdaptiveFallback';
 import type { Attempt, AttemptAnswer, Batch, Flashcard, LeaderboardEntry, Quiz, StudyDoc, UserProfile } from '../types';
 
 test('generateStudentId formats INSTCODE-YYYY-0001 cleanly', () => {
@@ -572,43 +582,19 @@ test('computeStageBreakdown and summarizeQuizActivities aggregate stage accuracy
   });
 });
 
-test('KVSR I B.Pharm (2026-27) demo seed contains all 105 real students and zero fake results', () => {
-  const seed = createDemoSeedData();
+test('Production initial workspace contains zero demo users, assignments, quizzes, or fake results', () => {
+  const seed = createEmptyWorkspaceData();
   assert.equal(seed.institute.code, 'KVSR');
   assert.equal(
     seed.institute.name,
     'K.V.S.R. Siddhartha College of Pharmaceutical Sciences, Vijayawada'
   );
-  assert.equal(seed.batches.length, 1);
-  assert.equal(seed.batches[0].name, 'I B.Pharm (2026-27)');
-
-  const students = seed.users.filter((u) => u.role === 'student');
-  assert.equal(students.length, 105);
-  assert.equal(students[0].studentId, 'KVSR-2026-0001');
-  assert.equal(students[0].fullName, 'ALLADA CHANDRA KRANTHI NAIDU');
-  assert.equal(students[0].rollNo, 'Y26BPH140001 (Adm 2377)');
-  assert.equal(students[0].onboardingComplete, false);
-
-  assert.equal(students[1].studentId, 'KVSR-2026-0002');
-  assert.equal(students[1].fullName, 'GADDIPATI RAM TEJESWAR');
-  assert.equal(students[1].rollNo, 'Y26BPH140002 (Adm 2378)');
-  assert.equal(students[1].onboardingComplete, true);
-
-  assert.equal(students[104].studentId, 'KVSR-2026-0105');
-  assert.equal(students[104].fullName, 'YELUBANDI BHAVYA SUDHA SAHITHI');
-  assert.equal(students[104].rollNo, 'Y26BPH140105 (Adm 2481)');
-
-  const uniqueStudentIds = new Set(students.map((s) => s.studentId));
-  assert.equal(uniqueStudentIds.size, 105);
-  for (const s of students) {
-    assert.ok((s.rollNo || '').length <= 32, `rollNo too long for ${s.studentId}`);
-    if (s.displayName) {
-      assert.ok(s.displayName.length >= 2 && s.displayName.length <= 30, `displayName invalid for ${s.studentId}`);
-    }
-    assert.equal(s.xp, 0);
-    assert.equal(s.streak, 0);
-  }
-
+  assert.equal(seed.batches.length, 0);
+  assert.equal(seed.users.length, 0);
+  assert.equal(seed.quizzes.length, 0);
+  assert.equal(seed.assignments.length, 0);
+  assert.equal(seed.notifications.length, 0);
+  assert.equal(seed.announcements.length, 0);
   assert.equal(seed.attempts.length, 0);
   assert.equal(seed.submissions.length, 0);
 });
@@ -1372,17 +1358,10 @@ test('KVSR HAPpy LEARN seed & normalizeParsedTopics preserve complete multi-para
   assert.equal(normalized[0].sourceExcerpt, longSection);
   assert.equal(normalized[0].keyPoints.length, 10);
 
-  const seed = createDemoSeedData();
-  assert.equal(seed.flashcards.length, 0);
-  assert.equal(seed.bookmarks.length, 0);
-  assert.ok(seed.studyDocs.length >= 2);
-  for (const doc of seed.studyDocs) {
-    assert.ok((doc.fullSourceText || '').length > 3500, `Expected fullSourceText for ${doc.id}`);
-    for (const topic of doc.topics) {
-      assert.ok(topic.sourceExcerpt.length > 1500, `Expected detailed sourceExcerpt for ${topic.id}`);
-      assert.equal(topic.sourceExcerpt.includes('\n\n'), true);
-    }
-  }
+  const workspace = createEmptyWorkspaceData();
+  assert.equal(workspace.flashcards.length, 0);
+  assert.equal(workspace.bookmarks.length, 0);
+  assert.equal(workspace.studyDocs.length, 0);
 });
 
 test('Netlify function routing & safeJson fallback prevent HTML responses on /api/* calls', async () => {
@@ -1690,3 +1669,214 @@ test('Adaptive non-repeating quiz targeting keeps missed difficulty same and ste
   const insight = buildAttemptPerformanceInsight(priorAttempt, 3, 'RUNNERS');
   assert.ok(insight.guidanceLine.includes('Muscarinic Receptors'));
 });
+
+test('HAP 6-PDF curriculum seeds chapters, topics, Bloom questions, and open no-deadline assignments', () => {
+  assert.equal(HAP_CHAPTER_SEEDS.length, 6);
+  const totalTopics = HAP_CHAPTER_SEEDS.reduce((s, ch) => s + ch.topics.length, 0);
+  assert.equal(totalTopics, 26);
+
+  const bloomLevels = new Set(ALL_HAP_CURATED_QUESTIONS.map((q) => q.bloomLevel));
+  assert.equal(bloomLevels.has('Remember'), true);
+  assert.equal(bloomLevels.has('Understand'), true);
+  assert.equal(bloomLevels.has('Apply'), true);
+  assert.equal(bloomLevels.has('Analyze'), true);
+  assert.equal(bloomLevels.has('Evaluate'), true);
+
+  for (const ch of HAP_CHAPTER_SEEDS) {
+    for (const tp of ch.topics) {
+      assert.ok(tp.sourceExcerpt.length > 200, `Expected detailed notes for ${tp.title}`);
+      assert.ok(tp.questions.length >= 6, `Expected rich question bank for ${tp.title}`);
+    }
+  }
+
+  const bundle = buildCanonicalHapSeedBundle({
+    instituteId: 'inst_kvsr',
+    instituteAdminUid: 'adm_kvsr',
+    staffUid: 'teacher_1',
+    staffName: 'KVSR Faculty',
+    batchIds: ['b_1'],
+    teacherIds: ['teacher_1'],
+    studentIds: ['stu_1'],
+  });
+
+  assert.equal(bundle.studyDocs.length, 6);
+  assert.equal(bundle.quizzes.length, 32);
+  assert.equal(bundle.assignments.length, 32);
+  for (const assign of bundle.assignments) {
+    assert.equal(assign.noDeadline, true);
+    assert.equal(assign.dueAt, NO_DEADLINE_ISO);
+    assert.equal(assign.attemptsAllowed, 999);
+  }
+});
+
+test('decideAdaptiveDifficulty scales difficulty by prior accuracy and avoids repeating questions on retake', () => {
+  const mkAttempt = (id: string, acc: number, createdAt: string, qPrompt: string): Attempt => ({
+    id,
+    instituteId: 'inst_1',
+    instituteAdminUid: 'adm_1',
+    userId: 'stu_1',
+    quizId: HAP_CHAPTER_SEEDS[0].chapterQuizId,
+    quizTitle: 'HAP Topic Quiz',
+    source: 'assignment',
+    mode: 'exam',
+    docId: HAP_CHAPTER_SEEDS[0].docId,
+    topicIds: [HAP_CHAPTER_SEEDS[0].topics[0].id],
+    topicTitles: [HAP_CHAPTER_SEEDS[0].topics[0].title],
+    params: {
+      numQuestions: 5,
+      difficulty: 'Mixed',
+      questionTypes: ['MCQ'],
+      subject: 'Human Anatomy & Physiology',
+      chapter: HAP_CHAPTER_SEEDS[0].chapter,
+      topic: HAP_CHAPTER_SEEDS[0].topics[0].title,
+      bloomLevel: 'Understand',
+      timerMode: 'total',
+      timerSeconds: 600,
+      negativeMarking: false,
+      negativeValue: 0,
+      language: 'English',
+    },
+    score: Math.round((acc / 100) * 5),
+    maxScore: 5,
+    accuracy: acc,
+    timeTakenSec: 120,
+    answers: [
+      {
+        questionId: 'q_prev_1',
+        questionText: qPrompt,
+        selectedAnswer: 'A',
+        correctAnswer: 'B',
+        correct: acc >= 75,
+        subject: 'Human Anatomy & Physiology',
+        chapter: HAP_CHAPTER_SEEDS[0].chapter,
+        topic: HAP_CHAPTER_SEEDS[0].topics[0].title,
+        difficulty: 'Easy',
+        bloomLevel: 'Remember',
+        type: 'MCQ',
+        timeSpentSec: 15,
+      },
+    ],
+    createdAt,
+  });
+
+  const firstQuestion = HAP_CHAPTER_SEEDS[0].topics[0].questions[0].question;
+  assert.equal(decideAdaptiveDifficulty([]), 'Mixed');
+  assert.equal(
+    decideAdaptiveDifficulty([mkAttempt('a1', 35, '2026-12-01T08:00:00Z', firstQuestion)]),
+    'Easy'
+  );
+  assert.equal(
+    decideAdaptiveDifficulty([mkAttempt('a2', 64, '2026-12-01T09:00:00Z', firstQuestion)]),
+    'Medium'
+  );
+  assert.equal(
+    decideAdaptiveDifficulty([mkAttempt('a3', 88, '2026-12-01T10:00:00Z', firstQuestion)]),
+    'Hard'
+  );
+
+  const bundle = buildCanonicalHapSeedBundle({
+    instituteId: 'inst_kvsr',
+    instituteAdminUid: 'adm_kvsr',
+    staffUid: 'teacher_1',
+    staffName: 'KVSR Faculty',
+    batchIds: ['b_1'],
+    teacherIds: ['teacher_1'],
+    studentIds: ['stu_1'],
+  });
+  const topicQuiz = bundle.quizzes[0];
+  const initialPrompts = new Set(topicQuiz.questions.map((q) => q.question.trim().toLowerCase()));
+  const prior = mkAttempt('a_retake', 60, '2026-12-01T10:00:00Z', topicQuiz.questions[0].question);
+
+  const retake = buildAdaptiveHapRetakeQuestions({
+    quiz: topicQuiz,
+    docId: topicQuiz.docId,
+    topicIds: topicQuiz.topicIds,
+    topicTitles: [HAP_CHAPTER_SEEDS[0].topics[0].title],
+    previousAttempts: [prior],
+    desiredCount: 5,
+  });
+  assert.equal(retake.recommendedDifficulty, 'Medium');
+  assert.equal(retake.questions.length, 5);
+  for (const q of retake.questions) {
+    assert.equal(
+      initialPrompts.has(q.question.trim().toLowerCase()),
+      false,
+      `Retake repeated question: ${q.question}`
+    );
+  }
+});
+
+test('computeStudentLevelingSummary & buildGlobalLeaderboard count only best performance per quiz topic', () => {
+  const baseParams: Quiz['params'] = {
+    numQuestions: 5,
+    difficulty: 'Mixed',
+    questionTypes: ['MCQ'],
+    subject: 'Human Anatomy & Physiology',
+    chapter: '1.1 Introduction to Human Body',
+    topic: 'Homeostasis',
+    bloomLevel: 'Understand',
+    timerMode: 'total',
+    timerSeconds: 600,
+    negativeMarking: false,
+    negativeValue: 0,
+    language: 'English',
+  };
+
+  const weakAttempt: Attempt = {
+    id: 'att_low',
+    instituteId: 'i1',
+    instituteAdminUid: 'adm1',
+    userId: 'stu_best',
+    quizId: 'quiz_hap_homeostasis',
+    quizTitle: 'Homeostasis Quiz',
+    source: 'doc_topic',
+    mode: 'exam',
+    docId: 'doc_kvsr_hap_1_1',
+    topicIds: ['hap_1_1_t3'],
+    topicTitles: ['Homeostasis & Feedback'],
+    params: baseParams,
+    score: 2,
+    maxScore: 5,
+    accuracy: 40,
+    timeTakenSec: 90,
+    answers: makeAttemptAnswers('low', 5, 2),
+    xpEarned: 60,
+    createdAt: '2026-12-01T08:00:00Z',
+  };
+
+  const betterAttempt: Attempt = {
+    ...weakAttempt,
+    id: 'att_high',
+    quizId: 'quiz_adapt_retake_2',
+    quizTitle: 'Homeostasis Quiz (Adaptive Attempt #2)',
+    score: 5,
+    accuracy: 100,
+    answers: makeAttemptAnswers('high', 5, 5),
+    xpEarned: 110,
+    createdAt: '2026-12-01T08:15:00Z',
+  };
+
+  const lowerLaterAttempt: Attempt = {
+    ...weakAttempt,
+    id: 'att_later_mid',
+    quizId: 'quiz_adapt_retake_3',
+    quizTitle: 'Homeostasis Quiz (Adaptive Attempt #3)',
+    score: 3,
+    accuracy: 60,
+    answers: makeAttemptAnswers('mid', 5, 3),
+    xpEarned: 80,
+    createdAt: '2026-12-01T08:30:00Z',
+  };
+
+  const summary = computeStudentLevelingSummary(
+    0,
+    [weakAttempt, betterAttempt, lowerLaterAttempt],
+    0
+  );
+  // Only the best attempt (100% / 110 XP) for the same topic group should count
+  assert.equal(summary.quizAttemptsCount, 1);
+  assert.equal(summary.quizXp, 110);
+  assert.equal(summary.totalXp, 110);
+  assert.equal(summary.avgAccuracy, 100);
+});
+

@@ -55,7 +55,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
   initialTopicPrompt,
   onLaunchQuiz,
 }) => {
-  const { currentUser, institute, batches, attempts, studyDocs, authMode, saveQuiz, addToast } = useApp();
+  const { currentUser, institute, batches, attempts, studyDocs, saveQuiz, addToast } = useApp();
 
   const studentBatches = useMemo(
     () => batches.filter((b) => currentUser?.batchIds.includes(b.id)),
@@ -135,8 +135,8 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
 
     setUploadedFileName(file.name);
 
-    // Optional upload to Firebase Storage when authenticated in Firebase mode
-    if (authMode === 'firebase' && currentUser) {
+    // Optional upload to Firebase Storage when signed in
+    if (currentUser) {
       try {
         const storageRef = ref(storage, `institutes/${institute.id}/materials/${currentUser.uid}/${Date.now()}-${file.name}`);
         await uploadBytes(storageRef, file);

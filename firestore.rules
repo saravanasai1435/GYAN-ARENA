@@ -23,6 +23,12 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email == 'chundurusaravanasai34@gmail.com' &&
+        request.auth.token.email_verified == true;
+    }
+
     function isAdminDoc() {
       return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
@@ -36,11 +42,12 @@ service cloud.firestore {
     }
 
     function isStaffInInstitute(instId) {
-      return hasUserDoc() && userDoc().instituteId == instId && (userDoc().role == 'admin' || userDoc().role == 'teacher');
+      return isBootstrapAdmin() || (hasUserDoc() && userDoc().instituteId == instId && (userDoc().role == 'admin' || userDoc().role == 'teacher'));
     }
 
     function isInstituteAdmin(instId) {
       return isSignedIn() && (
+        isBootstrapAdmin() ||
         isAdminDoc() ||
         (exists(/databases/$(database)/documents/institutes/$(instId)) &&
           get(/databases/$(database)/documents/institutes/$(instId)).data.adminUid == request.auth.uid)
@@ -81,7 +88,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return data.keys().hasAll(['uid', 'role', 'instituteId', 'instituteAdminUid', 'fullName', 'onboardingComplete', 'disabled', 'xp', 'streak', 'createdAt']) &&
-        data.keys().hasOnly(['uid', 'role', 'instituteId', 'instituteAdminUid', 'studentId', 'rollNo', 'fullName', 'displayName', 'avatarColor', 'preferredLanguage', 'onboardingComplete', 'disabled', 'batchIds', 'teacherIds', 'xp', 'streak', 'battleWins', 'badges', 'lastDisplayNameChangeAt', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'instituteId', 'instituteAdminUid', 'studentId', 'rollNo', 'fullName', 'displayName', 'avatarColor', 'preferredLanguage', 'onboardingComplete', 'disabled', 'batchIds', 'teacherIds', 'xp', 'streak', 'battleWins', 'badges', 'lastDisplayNameChangeAt', 'inviteId', 'createdAt']) &&
         isValidId(data.uid) &&
         data.role in ['admin', 'teacher', 'student'] &&
         isValidId(data.instituteId) &&
@@ -101,7 +108,21 @@ service cloud.firestore {
         (!('batchIds' in data) || (data.batchIds is list && data.batchIds.size() <= 30)) &&
         (!('teacherIds' in data) || (data.teacherIds is list && data.teacherIds.size() <= 50)) &&
         (!('badges' in data) || (data.badges is list && data.badges.size() <= 50)) &&
-        (!('lastDisplayNameChangeAt' in data) || isValidDateString(data.lastDisplayNameChangeAt));
+        (!('lastDisplayNameChangeAt' in data) || isValidDateString(data.lastDisplayNameChangeAt)) &&
+        (!('inviteId' in data) || isValidId(data.inviteId));
+    }
+
+    function isValidStaffInvite(data) {
+      return data.keys().hasAll(['id', 'email', 'fullName', 'instituteId', 'instituteAdminUid', 'batchIds', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'email', 'fullName', 'instituteId', 'instituteAdminUid', 'batchIds', 'createdBy', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+        isValidId(data.instituteId) &&
+        isValidId(data.instituteAdminUid) &&
+        data.batchIds is list && data.batchIds.size() <= 30 &&
+        isValidId(data.createdBy) &&
+        isValidDateString(data.createdAt);
     }
 
     function isValidUserPrivate(data) {
@@ -116,7 +137,7 @@ service cloud.firestore {
 
     function isValidBatch(data) {
       return data.keys().hasAll(['id', 'instituteId', 'instituteAdminUid', 'name', 'subjects', 'chapters', 'teacherIds', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'name', 'subjects', 'chapters', 'teacherIds', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'name', 'subjects', 'chapters', 'teacherIds', 'studentIds', 'createdAt']) &&
         isValidId(data.id) &&
         isValidId(data.instituteId) &&
         isValidId(data.instituteAdminUid) &&
@@ -124,12 +145,13 @@ service cloud.firestore {
         data.subjects is list && data.subjects.size() <= 50 &&
         data.chapters is list && data.chapters.size() <= 200 &&
         data.teacherIds is list && data.teacherIds.size() <= 50 &&
+        (!('studentIds' in data) || (data.studentIds is list && data.studentIds.size() <= 500)) &&
         isValidDateString(data.createdAt);
     }
 
     function isValidQuiz(data) {
       return data.keys().hasAll(['id', 'instituteId', 'instituteAdminUid', 'ownerId', 'title', 'visibility', 'params', 'questions', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'ownerId', 'title', 'visibility', 'shareCode', 'allowedBatchIds', 'allowedStudentIds', 'docId', 'topicIds', 'params', 'questions', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'ownerId', 'title', 'visibility', 'shareCode', 'allowedBatchIds', 'allowedStudentIds', 'teacherIds', 'docId', 'topicIds', 'params', 'questions', 'createdAt']) &&
         isValidId(data.id) &&
         isValidId(data.instituteId) &&
         isValidId(data.instituteAdminUid) &&
@@ -141,7 +163,8 @@ service cloud.firestore {
         isValidDateString(data.createdAt) &&
         (!('shareCode' in data) || (data.shareCode is string && data.shareCode.size() <= 12)) &&
         (!('allowedBatchIds' in data) || (data.allowedBatchIds is list && data.allowedBatchIds.size() <= 30)) &&
-        (!('allowedStudentIds' in data) || (data.allowedStudentIds is list && data.allowedStudentIds.size() <= 100)) &&
+        (!('allowedStudentIds' in data) || (data.allowedStudentIds is list && data.allowedStudentIds.size() <= 500)) &&
+        (!('teacherIds' in data) || (data.teacherIds is list && data.teacherIds.size() <= 50)) &&
         (!('docId' in data) || isValidId(data.docId)) &&
         (!('topicIds' in data) || (data.topicIds is list && data.topicIds.size() <= 30));
     }
@@ -197,7 +220,7 @@ service cloud.firestore {
 
     function isValidAssignment(data) {
       return data.keys().hasAll(['id', 'instituteId', 'instituteAdminUid', 'createdBy', 'title', 'quizId', 'batchIds', 'dueAt', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'createdBy', 'title', 'instructions', 'quizId', 'docId', 'topicIds', 'topicTitles', 'batchIds', 'startAt', 'dueAt', 'timeLimitMin', 'attemptsAllowed', 'shuffleQuestions', 'shuffleOptions', 'resultsVisibleMode', 'maxViolations', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'createdBy', 'title', 'instructions', 'quizId', 'docId', 'topicIds', 'topicTitles', 'batchIds', 'teacherIds', 'targetStudentIds', 'startAt', 'dueAt', 'noDeadline', 'timeLimitMin', 'attemptsAllowed', 'shuffleQuestions', 'shuffleOptions', 'resultsVisibleMode', 'maxViolations', 'createdAt']) &&
         isValidId(data.id) &&
         isValidId(data.instituteId) &&
         isValidId(data.instituteAdminUid) &&
@@ -207,6 +230,9 @@ service cloud.firestore {
         data.batchIds is list && data.batchIds.size() >= 1 && data.batchIds.size() <= 30 &&
         isValidDateString(data.dueAt) &&
         isValidDateString(data.createdAt) &&
+        (!('noDeadline' in data) || data.noDeadline is bool) &&
+        (!('teacherIds' in data) || (data.teacherIds is list && data.teacherIds.size() <= 50)) &&
+        (!('targetStudentIds' in data) || (data.targetStudentIds is list && data.targetStudentIds.size() <= 500)) &&
         (!('docId' in data) || isValidId(data.docId)) &&
         (!('topicIds' in data) || (data.topicIds is list && data.topicIds.size() <= 30)) &&
         (!('topicTitles' in data) || (data.topicTitles is list && data.topicTitles.size() <= 30)) &&
@@ -271,30 +297,37 @@ service cloud.firestore {
 
     function isValidShare(data) {
       return data.keys().hasAll(['id', 'instituteId', 'instituteAdminUid', 'quizId', 'ownerId', 'code', 'visibility', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'quizId', 'ownerId', 'code', 'visibility', 'attemptCount', 'avgScore', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'quizId', 'quizTitle', 'ownerId', 'code', 'visibility', 'allowedBatchIds', 'allowedStudentIds', 'attemptCount', 'avgScore', 'attemptors', 'createdAt']) &&
         isValidId(data.id) &&
         isValidId(data.instituteId) &&
         isValidId(data.instituteAdminUid) &&
         isValidId(data.quizId) &&
+        (!('quizTitle' in data) || (data.quizTitle is string && data.quizTitle.size() <= 160)) &&
         isValidId(data.ownerId) &&
         data.code is string && data.code.size() == 6 &&
         data.visibility in ['public_link', 'batch', 'students'] &&
+        (!('allowedBatchIds' in data) || (data.allowedBatchIds is list && data.allowedBatchIds.size() <= 30)) &&
+        (!('allowedStudentIds' in data) || (data.allowedStudentIds is list && data.allowedStudentIds.size() <= 500)) &&
         isValidDateString(data.createdAt) &&
         (!('attemptCount' in data) || (data.attemptCount is int && data.attemptCount >= 0)) &&
-        (!('avgScore' in data) || data.avgScore is number);
+        (!('avgScore' in data) || data.avgScore is number) &&
+        (!('attemptors' in data) || (data.attemptors is list && data.attemptors.size() <= 200));
     }
 
     function isValidAnnouncement(data) {
       return data.keys().hasAll(['id', 'instituteId', 'instituteAdminUid', 'authorId', 'title', 'body', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'authorId', 'batchId', 'title', 'body', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'authorId', 'authorName', 'batchId', 'teacherIds', 'targetStudentIds', 'title', 'body', 'createdAt']) &&
         isValidId(data.id) &&
         isValidId(data.instituteId) &&
         isValidId(data.instituteAdminUid) &&
         isValidId(data.authorId) &&
+        (!('authorName' in data) || (data.authorName is string && data.authorName.size() <= 80)) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
         data.body is string && data.body.size() >= 2 && data.body.size() <= 2000 &&
         isValidDateString(data.createdAt) &&
-        (!('batchId' in data) || (data.batchId is string && data.batchId.size() <= 64));
+        (!('batchId' in data) || (data.batchId is string && data.batchId.size() <= 64)) &&
+        (!('teacherIds' in data) || (data.teacherIds is list && data.teacherIds.size() <= 50)) &&
+        (!('targetStudentIds' in data) || (data.targetStudentIds is list && data.targetStudentIds.size() <= 500));
     }
 
     function isValidQuestionBankItem(data) {
@@ -328,11 +361,12 @@ service cloud.firestore {
 
     function isValidAuditLog(data) {
       return data.keys().hasAll(['id', 'instituteId', 'instituteAdminUid', 'actorId', 'action', 'summary', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'actorId', 'action', 'targetId', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'instituteId', 'instituteAdminUid', 'actorId', 'actorName', 'action', 'targetId', 'summary', 'createdAt']) &&
         isValidId(data.id) &&
         isValidId(data.instituteId) &&
         isValidId(data.instituteAdminUid) &&
         isValidId(data.actorId) &&
+        (!('actorName' in data) || (data.actorName is string && data.actorName.size() <= 80)) &&
         data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
         data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 400 &&
         isValidDateString(data.createdAt) &&
@@ -400,8 +434,24 @@ service cloud.firestore {
     match /admins/{adminId} {
       allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
       allow create: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId &&
+        isBootstrapAdmin() &&
         incoming().keys().hasOnly(['uid', 'createdAt']) && incoming().uid == request.auth.uid;
       allow update, delete, list: if false;
+    }
+
+    match /staffInvites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId) && (
+        existing().instituteAdminUid == request.auth.uid ||
+        (request.auth.token.email_verified == true && existing().email == request.auth.token.email)
+      );
+      allow list: if isSignedIn() && resource.data.instituteAdminUid == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(inviteId) && isValidStaffInvite(incoming()) &&
+        isInstituteAdmin(incoming().instituteId) && incoming().id == inviteId;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(inviteId) && (
+        isInstituteAdmin(existing().instituteId) ||
+        (request.auth.token.email_verified == true && existing().email == request.auth.token.email)
+      );
     }
 
     match /institutes/{instituteId} {
@@ -409,7 +459,8 @@ service cloud.firestore {
         (existing().adminUid == request.auth.uid || (hasUserDoc() && userDoc().instituteId == instituteId));
       allow list: if isSignedIn() && resource.data.adminUid == request.auth.uid;
       allow create: if isSignedIn() && isValidId(instituteId) && isValidInstitute(incoming()) &&
-        incoming().adminUid == request.auth.uid && incoming().id == instituteId;
+        incoming().adminUid == request.auth.uid && incoming().id == instituteId &&
+        (isBootstrapAdmin() || isAdminDoc());
       allow update: if isSignedIn() && isValidId(instituteId) && isValidInstitute(incoming()) &&
         existing().adminUid == request.auth.uid &&
         incoming().adminUid == existing().adminUid &&
@@ -431,8 +482,14 @@ service cloud.firestore {
         (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds)
       );
       allow create: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && incoming().uid == userId && (
-        (incoming().role == 'admin' && request.auth.uid == userId && incoming().instituteAdminUid == request.auth.uid) ||
-        (incoming().role in ['teacher', 'student'] && isStaffInInstitute(incoming().instituteId))
+        (incoming().role == 'admin' && request.auth.uid == userId && incoming().instituteAdminUid == request.auth.uid && (isBootstrapAdmin() || isAdminDoc())) ||
+        (incoming().role in ['teacher', 'student'] && isStaffInInstitute(incoming().instituteId)) ||
+        (incoming().role == 'teacher' && request.auth.uid == userId && request.auth.token.email_verified == true &&
+          'inviteId' in incoming() &&
+          exists(/databases/$(database)/documents/staffInvites/$(incoming().inviteId)) &&
+          get(/databases/$(database)/documents/staffInvites/$(incoming().inviteId)).data.email == request.auth.token.email &&
+          get(/databases/$(database)/documents/staffInvites/$(incoming().inviteId)).data.instituteId == incoming().instituteId &&
+          get(/databases/$(database)/documents/staffInvites/$(incoming().inviteId)).data.instituteAdminUid == incoming().instituteAdminUid)
       );
       allow update: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && (
         (request.auth.uid == userId &&
@@ -476,7 +533,8 @@ service cloud.firestore {
       );
       allow list: if isSignedIn() && (
         resource.data.instituteAdminUid == request.auth.uid ||
-        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds)
+        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds) ||
+        (resource.data.studentIds is list && request.auth.uid in resource.data.studentIds)
       );
       allow create: if isSignedIn() && isValidId(batchId) && isValidBatch(incoming()) &&
         isStaffInInstitute(incoming().instituteId) && incoming().id == batchId;
@@ -485,7 +543,7 @@ service cloud.firestore {
         incoming().instituteId == existing().instituteId &&
         incoming().instituteAdminUid == existing().instituteAdminUid &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'subjects', 'chapters', 'teacherIds']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'subjects', 'chapters', 'teacherIds', 'studentIds']);
       allow delete: if isSignedIn() && isValidId(batchId) && isInstituteAdmin(existing().instituteId);
     }
 
@@ -500,7 +558,9 @@ service cloud.firestore {
       allow list: if isSignedIn() && (
         resource.data.ownerId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
-        resource.data.visibility == 'public_link'
+        resource.data.visibility == 'public_link' ||
+        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds) ||
+        (resource.data.allowedStudentIds is list && request.auth.uid in resource.data.allowedStudentIds)
       );
       allow create: if isSignedIn() && isValidId(quizId) && isValidQuiz(incoming()) &&
         incoming().ownerId == request.auth.uid && incoming().id == quizId &&
@@ -511,7 +571,7 @@ service cloud.firestore {
         incoming().instituteId == existing().instituteId &&
         incoming().instituteAdminUid == existing().instituteAdminUid &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'visibility', 'shareCode', 'allowedBatchIds', 'allowedStudentIds']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'visibility', 'shareCode', 'allowedBatchIds', 'allowedStudentIds', 'teacherIds']);
       allow delete: if isSignedIn() && isValidId(quizId) &&
         (existing().ownerId == request.auth.uid || isInstituteAdmin(existing().instituteId));
     }
@@ -567,7 +627,9 @@ service cloud.firestore {
         hasUserDoc() && userDoc().instituteId == existing().instituteId;
       allow list: if isSignedIn() && (
         resource.data.createdBy == request.auth.uid ||
-        resource.data.instituteAdminUid == request.auth.uid
+        resource.data.instituteAdminUid == request.auth.uid ||
+        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds) ||
+        (resource.data.targetStudentIds is list && request.auth.uid in resource.data.targetStudentIds)
       );
       allow create: if isSignedIn() && isValidId(assignmentId) && isValidAssignment(incoming()) &&
         isStaffInInstitute(incoming().instituteId) && incoming().createdBy == request.auth.uid && incoming().id == assignmentId;
@@ -577,7 +639,7 @@ service cloud.firestore {
         incoming().instituteAdminUid == existing().instituteAdminUid &&
         incoming().createdBy == existing().createdBy &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'instructions', 'dueAt', 'timeLimitMin', 'attemptsAllowed', 'resultsVisibleMode', 'maxViolations']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'instructions', 'dueAt', 'noDeadline', 'timeLimitMin', 'attemptsAllowed', 'resultsVisibleMode', 'maxViolations', 'teacherIds', 'targetStudentIds']);
       allow delete: if isSignedIn() && isValidId(assignmentId) && isStaffInInstitute(existing().instituteId);
     }
 
@@ -679,11 +741,19 @@ service cloud.firestore {
         hasUserDoc() && userDoc().instituteId == existing().instituteId;
       allow list: if isSignedIn() && (
         resource.data.authorId == request.auth.uid ||
-        resource.data.instituteAdminUid == request.auth.uid
+        resource.data.instituteAdminUid == request.auth.uid ||
+        (resource.data.teacherIds is list && request.auth.uid in resource.data.teacherIds) ||
+        (resource.data.targetStudentIds is list && request.auth.uid in resource.data.targetStudentIds)
       );
       allow create: if isSignedIn() && isValidId(announcementId) && isValidAnnouncement(incoming()) &&
         isStaffInInstitute(incoming().instituteId) && incoming().authorId == request.auth.uid && incoming().id == announcementId;
-      allow update: if false;
+      allow update: if isSignedIn() && isValidId(announcementId) && isValidAnnouncement(incoming()) &&
+        isStaffInInstitute(existing().instituteId) &&
+        incoming().instituteId == existing().instituteId &&
+        incoming().instituteAdminUid == existing().instituteAdminUid &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['teacherIds', 'targetStudentIds']);
       allow delete: if isSignedIn() && isValidId(announcementId) && isStaffInInstitute(existing().instituteId);
     }
 

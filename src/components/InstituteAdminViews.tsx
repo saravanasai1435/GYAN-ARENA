@@ -631,9 +631,16 @@ export const StudentsManagementView: React.FC = () => {
       addToast('error', 'No valid student rows found in CSV.');
       return;
     }
+    setBusy(true);
     const res = await bulkCreateStudents(rows);
+    setBusy(false);
     setRecentCredentials((prev) => [...res.created, ...prev]);
-    addToast('success', `Provisioned ${res.created.length} students from CSV.`);
+    if (res.created.length > 0) {
+      addToast('success', `Provisioned ${res.created.length} students from CSV.`);
+    }
+    if (res.errors.length > 0) {
+      addToast('error', res.errors[0]);
+    }
     e.target.value = '';
   };
 
@@ -1004,7 +1011,7 @@ export const BatchesManagementView: React.FC = () => {
 
   const [teacherName, setTeacherName] = useState('');
   const [teacherEmail, setTeacherEmail] = useState('');
-  const [teacherPassword, setTeacherPassword] = useState('GyanStaff2026');
+  const [teacherPassword, setTeacherPassword] = useState('');
   const [teacherBatchId, setTeacherBatchId] = useState(batches[0]?.id || '');
 
   const teachers = users.filter((u) => u.role === 'teacher');
@@ -1024,11 +1031,12 @@ export const BatchesManagementView: React.FC = () => {
 
   const handleCreateTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
+    const effectiveBatchId = teacherBatchId || batches[0]?.id || '';
     const res = await createTeacherAccount({
       fullName: teacherName,
       email: teacherEmail,
       password: teacherPassword,
-      batchIds: teacherBatchId ? [teacherBatchId] : [],
+      batchIds: effectiveBatchId ? [effectiveBatchId] : [],
     });
     if (res.error) {
       addToast('error', res.error);
@@ -1036,6 +1044,11 @@ export const BatchesManagementView: React.FC = () => {
     }
     setTeacherName('');
     setTeacherEmail('');
+    setTeacherPassword('');
+    if (res.warning) {
+      addToast('info', res.warning);
+      return;
+    }
     addToast('success', `Teacher ${res.teacher?.fullName} created.`);
   };
 
@@ -1149,9 +1162,10 @@ export const BatchesManagementView: React.FC = () => {
                 <label htmlFor="t-pw" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">Initial Password</label>
                 <input
                   id="t-pw"
-                  type="text"
+                  type="password"
                   value={teacherPassword}
                   onChange={(e) => setTeacherPassword(e.target.value)}
+                  placeholder="Min 8 characters"
                   minLength={8}
                   required
                   className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-sm font-mono text-[#00242b] dark:text-[#eaf1ff]"

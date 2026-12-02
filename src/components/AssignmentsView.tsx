@@ -9,6 +9,11 @@ import {
   computeAdaptiveSectionTargets,
   dedupeNonRepeatingQuestions,
 } from '../utils/clanAndAdaptive';
+import { NO_DEADLINE_ISO } from '../data/hapCurriculum';
+import {
+  buildAdaptiveHapRetakeQuestions,
+  decideAdaptiveDifficulty,
+} from '../utils/hapAdaptiveFallback';
 import { downloadCsvFile, exportRowsToCsv } from '../utils/csvAndExport';
 import { buildTopicsSourceContent, getAccessibleStudyDocs } from '../utils/docTopics';
 import { computeStageBreakdown, summarizeQuizActivities } from '../utils/quizScoring';
@@ -33,6 +38,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
     saveAttemptFacultyReview,
     createAssignment,
     updateSubmission,
+    syncCurriculumToDb,
     addToast,
   } = useApp();
 
@@ -40,6 +46,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
   const [studentFilter, setStudentFilter] = useState<'pending' | 'submitted' | 'overdue'>('pending');
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>(assignments[0]?.id || '');
   const [retakeLoadingId, setRetakeLoadingId] = useState<string | null>(null);
+  const [syncingHap, setSyncingHap] = useState(false);
 
   const staffDocs = useMemo(
     () =>
@@ -64,9 +71,10 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
   const [assignDocQCount, setAssignDocQCount] = useState(5);
   const [creatingFromDoc, setCreatingFromDoc] = useState(false);
   const [targetBatchIds, setTargetBatchIds] = useState<string[]>(batches[0]?.id ? [batches[0].id] : []);
+  const [noDeadline, setNoDeadline] = useState(true);
   const [dueAt, setDueAt] = useState(new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16));
   const [timeLimitMin, setTimeLimitMin] = useState(20);
-  const [attemptsAllowed] = useState(99);
+  const [attemptsAllowed] = useState(999);
   const [shuffleQuestions, setShuffleQuestions] = useState(true);
   const [resultsMode, setResultsMode] = useState<'immediate' | 'after_due'>('immediate');
   const [maxViolations, setMaxViolations] = useState(3);
@@ -136,8 +144,23 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
             }),
           }
         );
-        const generatedQuestions = res.data?.questions;
-        if (!res.ok || !generatedQuestions) {
+        let generatedQuestions = res.ok ? res.data?.questions : undefined;
+        if (!generatedQuestions || generatedQuestions.length === 0) {
+          const fallback = buildAdaptiveHapRetakeQuestions({
+            docId: selectedAssignDoc.id,
+            topicIds: chosenIds,
+            topicTitles: selectedTopics.map((t) => t.title),
+            subject: selectedAssignDoc.subject,
+            chapter: selectedAssignDoc.chapter,
+            previousAttempts: [],
+            desiredCount: params.numQuestions,
+            preferredDifficulty: 'Mixed',
+          });
+          if (fallback.questions.length > 0) {
+            generatedQuestions = fallback.questions;
+          }
+        }
+        if (!generatedQuestions || generatedQuestions.length === 0) {
           addToast('error', res.error || 'Could not generate quiz from document topics.');
           setCreatingFromDoc(false);
           return;
@@ -184,7 +207,8 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
       ...(topicTitles ? { topicTitles } : {}),
       batchIds: targetBatchIds,
       startAt: new Date().toISOString(),
-      dueAt: new Date(dueAt).toISOString(),
+      dueAt: noDeadline ? NO_DEADLINE_ISO : new Date(dueAt).toISOString(),
+      noDeadline,
       timeLimitMin,
       attemptsAllowed,
       shuffleQuestions,
@@ -199,6 +223,21 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
     setInstructions('');
     setShowCreate(false);
     addToast('success', 'Assignment published and batch notifications dispatched.');
+  };
+
+  const handleSyncHapToDb = async () => {
+    setSyncingHap(true);
+    try {
+      const summary = await syncCurriculumToDb(false);
+      addToast(
+        'success',
+        `HAP DB Sync complete: ${summary.syncedDocs} chapter modules, ${summary.syncedQuizzes} Bloom quizzes, ${summary.syncedAssignments} open assignments updated.`
+      );
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Could not sync HAP modules to DB.');
+    } finally {
+      setSyncingHap(false);
+    }
   };
 
   const handleLaunchAdaptiveAssignment = async (assignment: Assignment, baseQuiz: Quiz) => {
@@ -219,6 +258,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
     setRetakeLoadingId(assignment.id);
     try {
       const nextAttemptNumber = myPriorAttempts.length + 1;
+      const nextDifficulty = decideAdaptiveDifficulty(myPriorAttempts);
       const excludeQuestions = collectExcludedQuestionPrompts(myPriorAttempts, {
         quizId: assignment.quizId,
         docId: assignment.docId || baseQuiz.docId,
@@ -242,6 +282,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
             isAssignedTopicQuiz: true,
             params: {
               ...baseQuiz.params,
+              difficulty: nextDifficulty,
               numQuestions: baseQuiz.questions.length,
             },
             sourceText,
@@ -252,24 +293,50 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
         }
       );
 
-      if (!res.ok || !res.data?.questions?.length) {
+      let freshQuestions =
+        res.ok && res.data?.questions?.length
+          ? dedupeNonRepeatingQuestions(res.data.questions, excludeQuestions)
+          : [];
+
+      if (freshQuestions.length < Math.min(4, baseQuiz.questions.length)) {
+        const curatedFallback = buildAdaptiveHapRetakeQuestions({
+          quiz: baseQuiz,
+          docId: assignment.docId || baseQuiz.docId,
+          topicIds: assignment.topicIds || baseQuiz.topicIds,
+          topicTitles: assignment.topicTitles,
+          subject: baseQuiz.params.subject,
+          chapter: baseQuiz.params.chapter,
+          previousAttempts: myPriorAttempts,
+          desiredCount: baseQuiz.questions.length,
+          preferredDifficulty: nextDifficulty,
+        });
+        if (curatedFallback.questions.length > 0) {
+          freshQuestions = curatedFallback.questions;
+        }
+      }
+
+      if (freshQuestions.length === 0) {
         addToast('error', res.error || 'Could not generate fresh adaptive questions.');
         setRetakeLoadingId(null);
         return;
       }
 
-      const freshQuestions = dedupeNonRepeatingQuestions(res.data.questions, excludeQuestions);
       const adaptiveQuiz: Quiz = {
         ...baseQuiz,
         id: `quiz_assign_adapt_${Date.now()}`,
         title: `${assignment.title} (Adaptive Attempt #${nextAttemptNumber})`,
+        params: {
+          ...baseQuiz.params,
+          difficulty: nextDifficulty,
+          numQuestions: freshQuestions.length,
+        },
         questions: freshQuestions,
         createdAt: new Date().toISOString(),
       };
       await saveQuiz(adaptiveQuiz);
       addToast(
         'success',
-        `Prepared ${freshQuestions.length} non-repeating adaptive questions (Attempt #${nextAttemptNumber}).`
+        `Prepared ${freshQuestions.length} non-repeating ${nextDifficulty} Bloom questions (Attempt #${nextAttemptNumber}).`
       );
       onStartAssignment(adaptiveQuiz, assignment, nextAttemptNumber);
     } catch (err) {
@@ -289,7 +356,8 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
     const categorized = myAssignments.filter((a) => {
       const sub = submissions.find((s) => s.assignmentId === a.id && s.userId === currentUser.uid);
       const isSubmitted = Boolean(sub);
-      const isOverdue = !isSubmitted && Date.now() > Date.parse(sub?.extendedDueAt || a.dueAt);
+      const isOverdue =
+        !isSubmitted && !a.noDeadline && Date.now() > Date.parse(sub?.extendedDueAt || a.dueAt);
       if (studentFilter === 'submitted') return isSubmitted;
       if (studentFilter === 'overdue') return isOverdue;
       return !isSubmitted && !isOverdue;
@@ -347,13 +415,19 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
               const activeReview = sub?.facultyReview || latestAttemptWithReview?.facultyReview;
               const hasPlayed = Boolean(sub) || myPriorAttempts.length > 0;
               const isLoadingThis = retakeLoadingId === a.id;
+              const bestAcc = myPriorAttempts.length
+                ? Math.max(...myPriorAttempts.map((att) => att.accuracy || 0))
+                : sub?.accuracy ?? 0;
+              const nextAdaptiveDiff = decideAdaptiveDifficulty(myPriorAttempts);
 
               return (
                 <div key={a.id} className="rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
                   <div className="space-y-1">
                     <p className="text-xs text-[#41484a] dark:text-[#9eb5bd] flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 text-[#006a61] dark:text-[#6bd8cb]" />
-                      Due {new Date(sub?.extendedDueAt || a.dueAt).toLocaleString()} · {a.timeLimitMin} min · Unlimited attempts
+                      {a.noDeadline
+                        ? `No Last Date · ${a.timeLimitMin} min · Unlimited adaptive attempts`
+                        : `Due ${new Date(sub?.extendedDueAt || a.dueAt).toLocaleString()} · ${a.timeLimitMin} min · Unlimited attempts`}
                     </p>
                     <h2 className="font-display text-lg font-bold text-[#00242b] dark:text-[#eaf1ff]">{a.title}</h2>
                     {a.topicTitles && a.topicTitles.length > 0 && (
@@ -367,13 +441,14 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                   {sub && (
                     <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3 text-xs flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[#00242b] dark:text-[#eaf1ff]">
-                        Status: <strong className="capitalize">{sub.status.replace('_', ' ')}</strong> · Played:{' '}
-                        <strong className="font-mono">{Math.max(1, myPriorAttempts.length)}x</strong>
+                        Best: <strong className="font-mono">{bestAcc}%</strong> (Leaderboard) · Played:{' '}
+                        <strong className="font-mono">{Math.max(1, myPriorAttempts.length)}x</strong> · Next:{' '}
+                        <strong>{nextAdaptiveDiff}</strong>
                       </span>
                       <span className="font-mono font-bold text-[#006a61] dark:text-[#6bd8cb]">
-                        {a.resultsVisibleMode === 'after_due' && Date.now() < Date.parse(a.dueAt)
+                        {!a.noDeadline && a.resultsVisibleMode === 'after_due' && Date.now() < Date.parse(a.dueAt)
                           ? 'Score locked until due date'
-                          : `${sub.score}/${sub.maxScore} (${sub.accuracy}%)`}
+                          : `Latest: ${sub.score}/${sub.maxScore} (${sub.accuracy}%)`}
                       </span>
                     </div>
                   )}
@@ -432,14 +507,25 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
             Schedule monitored quizzes, inspect anti-cheat violation logs, grant retries, and publish faculty reviews.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreate((s) => !s)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-xs sm:text-sm font-display font-semibold hover:bg-[#0e3a43] dark:hover:bg-[#86f2e4] transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          {showCreate ? 'Close Form' : 'New Assignment'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={syncingHap}
+            onClick={handleSyncHapToDb}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] border border-[#c1c8ca] dark:border-[#1c4252] text-xs font-display font-semibold hover:bg-[#e5eeff] dark:hover:bg-[#163645] disabled:opacity-60 transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-[#006a61] dark:text-[#6bd8cb] ${syncingHap ? 'animate-spin' : ''}`} />
+            {syncingHap ? 'Syncing HAP DB...' : 'Sync 6 HAP Chapters & Quizzes to DB'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCreate((s) => !s)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-xs sm:text-sm font-display font-semibold hover:bg-[#0e3a43] dark:hover:bg-[#86f2e4] transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            {showCreate ? 'Close Form' : 'New Assignment'}
+          </button>
+        </div>
       </div>
 
       {showCreate && (
@@ -562,7 +648,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
           <div className="grid sm:grid-cols-4 gap-3">
             <div>
               <label htmlFor="as-due" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">Due Date</label>
-              <input id="as-due" type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-2.5 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff]" />
+              <input id="as-due" type="datetime-local" value={dueAt} disabled={noDeadline} onChange={(e) => setDueAt(e.target.value)} className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-2.5 py-2 text-xs text-[#00242b] dark:text-[#eaf1ff] disabled:opacity-50" />
             </div>
             <div>
               <label htmlFor="as-time" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">Time Limit (min)</label>
@@ -581,6 +667,10 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs">
+            <label className="inline-flex items-center gap-2 text-[#00242b] dark:text-[#eaf1ff]">
+              <input type="checkbox" checked={noDeadline} onChange={(e) => setNoDeadline(e.target.checked)} />
+              No Last Date (Open Forever)
+            </label>
             <label className="inline-flex items-center gap-2 text-[#00242b] dark:text-[#eaf1ff]">
               <input type="checkbox" checked={shuffleQuestions} onChange={(e) => setShuffleQuestions(e.target.checked)} />
               Shuffle questions
@@ -636,7 +726,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
                 </p>
               )}
               <p className="text-xs text-[#41484a] dark:text-[#9eb5bd] mt-1">
-                Due {new Date(a.dueAt).toLocaleDateString()} · {submissions.filter((s) => s.assignmentId === a.id).length} submissions
+                {a.noDeadline ? 'No Last Date' : `Due ${new Date(a.dueAt).toLocaleDateString()}`} · {submissions.filter((s) => s.assignmentId === a.id).length} submissions
               </p>
             </button>
           ))}

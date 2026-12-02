@@ -129,40 +129,82 @@ export function computeLevelProgress(rawXp: number): LevelProgress {
   };
 }
 
+export function getAttemptLeaderboardGroupKey(
+  attempt: Pick<Attempt, 'quizId' | 'quizTitle' | 'docId' | 'topicIds' | 'source' | 'params'>
+): string {
+  if (attempt.docId && attempt.topicIds && attempt.topicIds.length > 0) {
+    return `doc:${attempt.docId}:topics:${[...attempt.topicIds].sort().join(',')}`;
+  }
+  const cleanTitle = (attempt.quizTitle || '')
+    .replace(/\s*\(Adaptive Attempt #\d+\)$/i, '')
+    .trim()
+    .toLowerCase();
+  if (cleanTitle) {
+    return `${attempt.source || 'quiz'}:title:${cleanTitle}`;
+  }
+  return `quiz:${attempt.quizId}`;
+}
+
 export function computeStudentLevelingSummary(
   recordedXp: number,
   attempts: Attempt[],
   recordedBattleWins = 0
 ): StudentLevelingSummary {
-  let quizXp = 0;
   let battleXp = 0;
-  let quizAttemptsCount = 0;
   let battlePlayed = 0;
   let battleWinsFromAttempts = 0;
   let highAccuracyCount = 0;
-  let accuracySum = 0;
+
+  const bestNonBattleByKey = new Map<
+    string,
+    { xpGain: number; accuracy: number }
+  >();
+  const battleAccuracies: number[] = [];
 
   for (const att of attempts) {
     const gain = computeAttemptXpGain(att);
-    accuracySum += Math.max(0, Math.min(100, Number(att.accuracy) || 0));
-    if (att.accuracy >= 80) highAccuracyCount += 1;
+    const acc = Math.max(0, Math.min(100, Number(att.accuracy) || 0));
 
     if (att.source === 'battle') {
       battlePlayed += 1;
       battleXp += gain;
+      battleAccuracies.push(acc);
+      if (acc >= 80) highAccuracyCount += 1;
       if (isBattleWinAttempt(att)) {
         battleWinsFromAttempts += 1;
       }
     } else {
-      quizAttemptsCount += 1;
-      quizXp += gain;
+      const key = getAttemptLeaderboardGroupKey(att);
+      const existing = bestNonBattleByKey.get(key);
+      if (
+        !existing ||
+        acc > existing.accuracy ||
+        (acc === existing.accuracy && gain > existing.xpGain)
+      ) {
+        bestNonBattleByKey.set(key, { xpGain: gain, accuracy: acc });
+      }
     }
   }
+
+  let quizXp = 0;
+  const bestQuizAccuracies: number[] = [];
+  for (const best of bestNonBattleByKey.values()) {
+    quizXp += best.xpGain;
+    bestQuizAccuracies.push(best.accuracy);
+    if (best.accuracy >= 80) highAccuracyCount += 1;
+  }
+
+  const quizAttemptsCount = bestNonBattleByKey.size;
+  const allLeaderboardAccuracies = [...bestQuizAccuracies, ...battleAccuracies];
+  const accuracySum = allLeaderboardAccuracies.reduce((s, v) => s + v, 0);
 
   const derivedXp = quizXp + battleXp;
   const totalXp = Math.max(Math.max(0, Math.round(recordedXp || 0)), derivedXp);
   const battleWins = Math.max(Math.max(0, Math.round(recordedBattleWins || 0)), battleWinsFromAttempts);
-  const avgAccuracy = attempts.length > 0 ? Math.round(accuracySum / attempts.length) : 0;
+  const avgAccuracy =
+    allLeaderboardAccuracies.length > 0
+      ? Math.round(accuracySum / allLeaderboardAccuracies.length)
+      : 0;
 
   return {
     totalXp,

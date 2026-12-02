@@ -16,6 +16,7 @@ import {
   Pause,
   Play,
   Plus,
+  RefreshCw,
   Sparkles,
   Target,
   Trash2,
@@ -23,6 +24,11 @@ import {
 } from 'lucide-react';
 import { storage } from '../firebase';
 import { useApp } from '../context/AppContext';
+import { NO_DEADLINE_ISO } from '../data/hapCurriculum';
+import {
+  buildAdaptiveHapRetakeQuestions,
+  decideAdaptiveDifficulty,
+} from '../utils/hapAdaptiveFallback';
 import type {
   Assignment,
   BloomLevel,
@@ -109,16 +115,17 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
     batches,
     attempts,
     studyDocs,
-    authMode,
     saveStudyDoc,
     updateStudyDoc,
     deleteStudyDoc,
     saveQuiz,
     createAssignment,
+    syncCurriculumToDb,
     addToast,
   } = useApp();
 
   const isStaff = currentUser?.role === 'admin' || currentUser?.role === 'teacher';
+  const [syncingHap, setSyncingHap] = useState(false);
 
   const accessibleDocs = useMemo(
     () =>
@@ -177,6 +184,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
   const [assignBatchIds, setAssignBatchIds] = useState<string[]>(defaultStaffBatches);
   const [assignNumQuestions, setAssignNumQuestions] = useState(5);
   const [assignDifficulty, setAssignDifficulty] = useState<QuizDifficultyParam>('Mixed');
+  const [assignNoDeadline, setAssignNoDeadline] = useState(true);
   const [assignDueAt, setAssignDueAt] = useState(
     new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16)
   );
@@ -292,7 +300,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
       setUploadTitle(file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
     }
 
-    if (authMode === 'firebase' && currentUser) {
+    if (currentUser) {
       try {
         const storageRef = ref(
           storage,
@@ -524,8 +532,23 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
           }),
         }
       );
-      const generatedQuestions = res.data?.questions;
-      if (!res.ok || !generatedQuestions) {
+      let generatedQuestions = res.ok ? res.data?.questions : undefined;
+      if (!generatedQuestions || generatedQuestions.length === 0) {
+        const fallback = buildAdaptiveHapRetakeQuestions({
+          docId: selectedDoc.id,
+          topicIds: selectedTopics.map((t) => t.id),
+          topicTitles: selectedTopics.map((t) => t.title),
+          subject: selectedDoc.subject,
+          chapter: selectedDoc.chapter,
+          previousAttempts: [],
+          desiredCount: params.numQuestions,
+          preferredDifficulty: assignDifficulty,
+        });
+        if (fallback.questions.length > 0) {
+          generatedQuestions = fallback.questions;
+        }
+      }
+      if (!generatedQuestions || generatedQuestions.length === 0) {
         addToast('error', res.error || 'Could not generate topic assignment quiz.');
         setCreatingAssign(false);
         return;
@@ -561,9 +584,10 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
         topicTitles: selectedTopics.map((t) => t.title),
         batchIds: assignBatchIds,
         startAt: new Date().toISOString(),
-        dueAt: new Date(assignDueAt).toISOString(),
+        dueAt: assignNoDeadline ? NO_DEADLINE_ISO : new Date(assignDueAt).toISOString(),
+        noDeadline: assignNoDeadline,
         timeLimitMin: assignTimeMin,
-        attemptsAllowed: 2,
+        attemptsAllowed: 999,
         shuffleQuestions: true,
         shuffleOptions: true,
         resultsVisibleMode: assignResultsMode,
@@ -582,6 +606,21 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
       );
     } finally {
       setCreatingAssign(false);
+    }
+  };
+
+  const handleSyncHapToDb = async () => {
+    setSyncingHap(true);
+    try {
+      const summary = await syncCurriculumToDb(false);
+      addToast(
+        'success',
+        `Synced ${summary.syncedDocs} HAP chapter docs, ${summary.syncedQuizzes} Bloom quizzes, and ${summary.syncedAssignments} no-deadline assignments to DB.`
+      );
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Failed to sync HAP curriculum to DB.');
+    } finally {
+      setSyncingHap(false);
     }
   };
 
@@ -633,9 +672,14 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
       0
     );
 
+    const adaptiveDifficulty: QuizDifficultyParam =
+      stuDifficulty === 'Mixed' && topicPriorAttempts.length > 0
+        ? decideAdaptiveDifficulty(topicPriorAttempts)
+        : stuDifficulty;
+
     const params: QuizParams = {
       numQuestions: qCount,
-      difficulty: stuDifficulty,
+      difficulty: adaptiveDifficulty,
       questionTypes: stuTypes,
       subject: selectedDoc.subject,
       chapter: selectedDoc.chapter,
@@ -665,13 +709,33 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
           }),
         }
       );
-      const rawQuestions = res.data?.questions;
-      if (!res.ok || !rawQuestions) {
+
+      let generatedQuestions =
+        res.ok && res.data?.questions?.length
+          ? dedupeNonRepeatingQuestions(res.data.questions, excludeQuestions)
+          : [];
+
+      if (generatedQuestions.length < Math.min(4, qCount)) {
+        const curatedFallback = buildAdaptiveHapRetakeQuestions({
+          docId: selectedDoc.id,
+          topicIds: selectedTopics.map((t) => t.id),
+          topicTitles,
+          subject: selectedDoc.subject,
+          chapter: selectedDoc.chapter,
+          previousAttempts: topicPriorAttempts,
+          desiredCount: qCount,
+          preferredDifficulty: adaptiveDifficulty,
+        });
+        if (curatedFallback.questions.length > 0) {
+          generatedQuestions = curatedFallback.questions;
+        }
+      }
+
+      if (generatedQuestions.length === 0) {
         setStuError(res.error || 'Could not generate quiz from selected topics.');
         setStuGenerating(false);
         return;
       }
-      const generatedQuestions = dedupeNonRepeatingQuestions(rawQuestions, excludeQuestions);
 
       const newQuiz: Quiz = {
         id: `quiz_doctopic_${Date.now()}`,
@@ -689,7 +753,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
       await saveQuiz(newQuiz);
       addToast(
         'success',
-        `Created ${newQuiz.questions.length}-question evaluation (Attempt #${attemptNumber}).`
+        `Created ${newQuiz.questions.length}-question ${adaptiveDifficulty} Bloom evaluation (Attempt #${attemptNumber}).`
       );
       const trackedReadSec =
         readingTimeSecOverride ?? (readerOpen && readerElapsedSec > 0 ? readerElapsedSec : undefined);
@@ -790,29 +854,40 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
             </div>
 
             {staffSubTab === 'library' && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (showUploadPanel) {
-                    setShowUploadPanel(false);
-                    setEditingDocId(null);
-                  } else {
-                    setEditingDocId(null);
-                    setUploadTitle('');
-                    setUploadSourceText('');
-                    setUploadFileData(undefined);
-                    setUploadFileName('');
-                    setUploadBatchIds(defaultStaffBatches);
-                    setDraftTopics([]);
-                    setParseError('');
-                    setShowUploadPanel(true);
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#00242b] hover:bg-[#0e3a43] dark:bg-[#006a61] dark:hover:bg-[#005049] text-white text-xs sm:text-sm font-semibold whitespace-nowrap self-start shrink-0 shadow-xs transition-colors"
-              >
-                <Upload className="w-4 h-4 text-[#86f2e4]" />
-                {showUploadPanel ? 'Close Uploader' : 'Upload & Parse Document'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 self-start shrink-0">
+                <button
+                  type="button"
+                  disabled={syncingHap}
+                  onClick={handleSyncHapToDb}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white dark:bg-[#0d212b] border border-[#c1c8ca] dark:border-[#1c4252] text-[#00242b] dark:text-[#eaf1ff] text-xs font-semibold whitespace-nowrap shadow-xs hover:bg-[#e5eeff] dark:hover:bg-[#163645] disabled:opacity-60 transition-colors"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-[#006a61] dark:text-[#6bd8cb] ${syncingHap ? 'animate-spin' : ''}`} />
+                  {syncingHap ? 'Syncing HAP DB...' : 'Sync 6 HAP Chapters & Quizzes'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (showUploadPanel) {
+                      setShowUploadPanel(false);
+                      setEditingDocId(null);
+                    } else {
+                      setEditingDocId(null);
+                      setUploadTitle('');
+                      setUploadSourceText('');
+                      setUploadFileData(undefined);
+                      setUploadFileName('');
+                      setUploadBatchIds(defaultStaffBatches);
+                      setDraftTopics([]);
+                      setParseError('');
+                      setShowUploadPanel(true);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#00242b] hover:bg-[#0e3a43] dark:bg-[#006a61] dark:hover:bg-[#005049] text-white text-xs sm:text-sm font-semibold whitespace-nowrap shadow-xs transition-colors"
+                >
+                  <Upload className="w-4 h-4 text-[#86f2e4]" />
+                  {showUploadPanel ? 'Close Uploader' : 'Upload & Parse Document'}
+                </button>
+              </div>
             )}
           </div>
 
@@ -1433,10 +1508,19 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
                           <input
                             id="ta-due"
                             type="datetime-local"
+                            disabled={assignNoDeadline}
                             value={assignDueAt}
                             onChange={(e) => setAssignDueAt(e.target.value)}
-                            className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-white dark:bg-[#0d212b] px-3 py-2 text-xs"
+                            className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-white dark:bg-[#0d212b] px-3 py-2 text-xs disabled:opacity-50"
                           />
+                          <label className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-[#00242b] dark:text-[#eaf1ff]">
+                            <input
+                              type="checkbox"
+                              checked={assignNoDeadline}
+                              onChange={(e) => setAssignNoDeadline(e.target.checked)}
+                            />
+                            No last date for completion (unlimited attempts)
+                          </label>
                         </div>
                       </div>
 

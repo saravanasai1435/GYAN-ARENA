@@ -79,6 +79,7 @@ export interface UserProfile {
   phone?: string;
   defaultPassword?: string;
   passwordChanged?: boolean;
+  inviteId?: string;
 }
 
 export interface Batch {
@@ -89,6 +90,7 @@ export interface Batch {
   subjects: string[];
   chapters: string[];
   teacherIds: string[];
+  studentIds?: string[];
   createdAt: string;
 }
 
@@ -133,6 +135,7 @@ export interface Quiz {
   shareCode?: string;
   allowedBatchIds?: string[];
   allowedStudentIds?: string[];
+  teacherIds?: string[];
   docId?: string;
   topicIds?: string[];
   params: QuizParams;
@@ -241,8 +244,11 @@ export interface Assignment {
   topicIds?: string[];
   topicTitles?: string[];
   batchIds: string[];
+  teacherIds?: string[];
+  targetStudentIds?: string[];
   startAt: string;
   dueAt: string;
+  noDeadline?: boolean;
   timeLimitMin: number;
   attemptsAllowed: number;
   shuffleQuestions: boolean;
@@ -326,6 +332,8 @@ export interface Announcement {
   authorId: string;
   authorName: string;
   batchId?: string;
+  teacherIds?: string[];
+  targetStudentIds?: string[];
   title: string;
   body: string;
   createdAt: string;

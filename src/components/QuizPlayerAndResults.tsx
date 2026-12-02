@@ -39,7 +39,13 @@ import {
   computeAdaptiveSectionTargets,
   dedupeNonRepeatingQuestions,
 } from '../utils/clanAndAdaptive';
-import { computeAttemptXpGain } from '../utils/leveling';
+import {
+  computeAttemptXpGain,
+} from '../utils/leveling';
+import {
+  buildAdaptiveHapRetakeQuestions,
+  decideAdaptiveDifficulty,
+} from '../utils/hapAdaptiveFallback';
 import {
   computeStudentCurriculumProgress,
   getAccessibleStudyDocs,
@@ -353,7 +359,7 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
     await recordAttempt(attempt);
 
     if (assignment) {
-      const isLate = Date.now() > Date.parse(assignment.dueAt);
+      const isLate = assignment.noDeadline ? false : Date.now() > Date.parse(assignment.dueAt);
       const sub: Submission = {
         id: `sub_${currentUser.uid}_${assignment.id}`,
         instituteId: institute.id,
@@ -447,6 +453,7 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
         matchingPrior.length + 1,
         (attemptNumber || 1) + 1
       );
+      const recommendedDifficulty = decideAdaptiveDifficulty([liveAttempt, ...matchingPrior]);
 
       const res = await safeFetchJson<{ questions?: Quiz['questions']; error?: string }>(
         '/api/ai/generate-quiz',
@@ -458,6 +465,7 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
             isAssignedTopicQuiz: true,
             params: {
               ...quiz.params,
+              difficulty: recommendedDifficulty,
               numQuestions: quiz.questions.length,
             },
             sourceText,
@@ -468,27 +476,50 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
         }
       );
 
-      if (!res.ok || !res.data?.questions?.length) {
+      let freshQuestions =
+        res.ok && res.data?.questions?.length
+          ? dedupeNonRepeatingQuestions(res.data.questions, excludeQuestions)
+          : [];
+
+      if (freshQuestions.length < Math.min(4, quiz.questions.length)) {
+        const curatedFallback = buildAdaptiveHapRetakeQuestions({
+          quiz,
+          docId: resolvedDocId,
+          topicIds: resolvedTopicIds,
+          topicTitles: resolvedTopicTitles,
+          subject: quiz.params.subject,
+          chapter: quiz.params.chapter,
+          previousAttempts: [liveAttempt, ...matchingPrior],
+          desiredCount: quiz.questions.length,
+          preferredDifficulty: recommendedDifficulty,
+        });
+        if (curatedFallback.questions.length > 0) {
+          freshQuestions = curatedFallback.questions;
+        }
+      }
+
+      if (freshQuestions.length === 0) {
         addToast('error', res.error || 'Could not generate adaptive retake quiz.');
         setRetakeGenerating(false);
         return;
       }
 
-      const freshQuestions = dedupeNonRepeatingQuestions(
-        res.data.questions,
-        excludeQuestions
-      );
       const nextQuiz: Quiz = {
         ...quiz,
         id: `quiz_adapt_${Date.now()}`,
         title: `${quiz.title.replace(/\s*\(Adaptive Attempt #\d+\)$/i, '')} (Adaptive Attempt #${nextAttemptNo})`,
+        params: {
+          ...quiz.params,
+          difficulty: recommendedDifficulty,
+          numQuestions: freshQuestions.length,
+        },
         questions: freshQuestions,
         createdAt: new Date().toISOString(),
       };
       await saveQuiz(nextQuiz);
       addToast(
         'success',
-        `Loaded ${freshQuestions.length} fresh adaptive questions (Attempt #${nextAttemptNo}).`
+        `Loaded ${freshQuestions.length} fresh ${recommendedDifficulty} Bloom questions (Attempt #${nextAttemptNo}).`
       );
       setRetakeGenerating(false);
       onRetakeAdaptive(nextQuiz, nextAttemptNo);
@@ -547,6 +578,7 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
     const recordedEvents = liveAttempt.activities || activities;
     const hideAnswersUntilDue =
       assignment &&
+      !assignment.noDeadline &&
       assignment.resultsVisibleMode === 'after_due' &&
       Date.now() < Date.parse(assignment.dueAt);
 

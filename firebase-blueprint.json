@@ -68,6 +68,7 @@
         "subjects": { "type": "array" },
         "chapters": { "type": "array" },
         "teacherIds": { "type": "array" },
+        "studentIds": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "instituteId", "name", "subjects", "chapters", "teacherIds", "createdAt"]
@@ -156,8 +157,11 @@
         "topicIds": { "type": "array" },
         "topicTitles": { "type": "array" },
         "batchIds": { "type": "array" },
+        "teacherIds": { "type": "array" },
+        "targetStudentIds": { "type": "array" },
         "startAt": { "type": "string", "format": "date-time" },
         "dueAt": { "type": "string", "format": "date-time" },
+        "noDeadline": { "type": "boolean" },
         "timeLimitMin": { "type": "integer" },
         "attemptsAllowed": { "type": "integer" },
         "shuffleQuestions": { "type": "boolean" },
@@ -246,7 +250,10 @@
         "id": { "type": "string", "minLength": 2, "maxLength": 64 },
         "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
         "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 80 },
         "batchId": { "type": "string", "maxLength": 64 },
+        "teacherIds": { "type": "array" },
+        "targetStudentIds": { "type": "array" },
         "title": { "type": "string", "minLength": 2, "maxLength": 140 },
         "body": { "type": "string", "minLength": 2, "maxLength": 2000 },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -294,6 +301,7 @@
         "id": { "type": "string", "minLength": 2, "maxLength": 64 },
         "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
         "actorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 80 },
         "action": { "type": "string", "maxLength": 80 },
         "targetId": { "type": "string", "maxLength": 128 },
         "summary": { "type": "string", "maxLength": 400 },
@@ -362,6 +370,22 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "instituteId", "displayName", "totalXp", "quizXp", "battleXp", "quizCount", "battlePlayed", "battleWins", "avgAccuracy", "level", "levelTitle", "isPublic", "updatedAt"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "Admin-issued faculty invite enabling verified Google Sign-In provisioning.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 160 },
+        "fullName": { "type": "string", "maxLength": 80 },
+        "instituteId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "instituteAdminUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "batchIds": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "fullName", "instituteId", "instituteAdminUid", "batchIds", "createdBy", "createdAt"]
     }
   },
   "firestore": {
