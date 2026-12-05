@@ -30,6 +30,7 @@ import {
 } from './quizScoring';
 import { scheduleNextLeitnerBox, getDueFlashcards } from './leitner';
 import { parseStudentsCsv, exportRowsToCsv } from './csvAndExport';
+import { buildStudentDirectoryDocxBytes } from './docxExport';
 import { createEmptyWorkspaceData } from '../data/seedData';
 import {
   buildProviderOrder,
@@ -2143,6 +2144,33 @@ test('googleSheetsFallback serializes, splits >45k quiz payloads, deduplicates a
   assert.equal(restoredHugeQuiz?.questions.length, 90);
   assert.equal(parsed.assignments.length, 2);
   assert.equal(parsed.leaderboardEntries[0].totalXp, 120);
+});
+
+test('DOCX exporter builds a valid Word document with all 105 KVSR student names and IDs', async () => {
+  const csvPath = path.resolve(process.cwd(), 'public/assets/aistudio/KVSR-student-credentials_3113ac7a.csv');
+  const csvText = fs.readFileSync(csvPath, 'utf8');
+  const rows = parseStudentsCsv(csvText).map((r) => ({
+    fullName: r.fullName,
+    studentId: r.studentId || '',
+  }));
+  assert.equal(rows.length, 105);
+
+  const bytes = await buildStudentDirectoryDocxBytes(rows);
+  assert.equal(bytes[0], 0x50); // 'P'
+  assert.equal(bytes[1], 0x4b); // 'K'
+
+  const mammoth = await import('mammoth');
+  const extracted = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
+  assert.ok(extracted.value.includes('ALLADA CHANDRA KRANTHI NAIDU'));
+  assert.ok(extracted.value.includes('KVSR-2026-0001'));
+  assert.ok(extracted.value.includes('YELUBANDI BHAVYA SUDHA SAHITHI'));
+  assert.ok(extracted.value.includes('KVSR-2026-0105'));
+
+  const staticDocxPath = path.resolve(process.cwd(), 'public/assets/KVSR-student-names-and-ids.docx');
+  assert.equal(fs.existsSync(staticDocxPath), true);
+  const staticExtracted = await mammoth.extractRawText({ path: staticDocxPath });
+  assert.ok(staticExtracted.value.includes('KVSR-2026-0001'));
+  assert.ok(staticExtracted.value.includes('KVSR-2026-0105'));
 });
 
 

@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  FileText,
   KeyRound,
   Plus,
   Printer,
@@ -18,6 +19,7 @@ import {
 import { useApp } from '../context/AppContext';
 import type { UserProfile } from '../types';
 import { downloadCsvFile, exportRowsToCsv, parseStudentsCsv } from '../utils/csvAndExport';
+import { downloadStudentDirectoryDocx } from '../utils/docxExport';
 import { computeAllStudentsTopicProgress } from '../utils/docTopics';
 import { detectPerformanceAlerts, formatDurationCompact } from '../utils/quizScoring';
 import { QRCodeBox } from './QRCodeBox';
@@ -719,6 +721,38 @@ export const StudentsManagementView: React.FC = () => {
     downloadCsvFile(`${institute.code}-student-credentials.csv`, csv);
   };
 
+  const handleDownloadStudentIdsDocx = async (list: UserProfile[]) => {
+    try {
+      let rows = list.map((s) => ({
+        fullName: s.fullName,
+        studentId: s.studentId || '—',
+      }));
+      if (rows.length === 0) {
+        const res = await fetch('/assets/aistudio/KVSR-student-credentials_3113ac7a.csv');
+        if (res.ok) {
+          const text = await res.text();
+          rows = parseStudentsCsv(text)
+            .filter((r) => r.fullName)
+            .map((r) => ({
+              fullName: r.fullName,
+              studentId: r.studentId || '—',
+            }));
+        }
+      }
+      if (rows.length === 0) {
+        addToast('info', 'No students available to export yet.');
+        return;
+      }
+      await downloadStudentDirectoryDocx(`${institute.code}-student-names-and-ids.docx`, rows, {
+        title: institute.name,
+        subtitle: `Student Name & Student ID Directory · ${rows.length} Students`,
+      });
+      addToast('success', `Downloaded ${institute.code}-student-names-and-ids.docx (${rows.length} students).`);
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Failed to generate DOCX file.');
+    }
+  };
+
   const loginUrl = typeof window !== 'undefined' ? window.location.origin : 'https://gyanarena.edu';
 
   return (
@@ -772,6 +806,14 @@ export const StudentsManagementView: React.FC = () => {
           >
             <Download className="w-4 h-4" />
             <span>Download CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleDownloadStudentIdsDocx(recentCredentials.length ? recentCredentials : students)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] text-xs sm:text-sm font-semibold hover:bg-[#e5eeff]"
+          >
+            <FileText className="w-4 h-4" />
+            <span>Download DOCX</span>
           </button>
           <button
             type="button"
