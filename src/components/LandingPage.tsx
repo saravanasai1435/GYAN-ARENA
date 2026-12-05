@@ -19,7 +19,7 @@ interface LandingPageProps {
 const FAQS = [
   {
     q: 'Can students sign up publicly without a college Student ID?',
-    a: 'No. Every KVSR B.Pharm student account is provisioned by college faculty or admin with an official Student ID (e.g., 2612-001) and a one-time default password.',
+    a: 'No. Every KVSR B.Pharm student account is provisioned by college faculty or admin with an official Student ID (e.g., KVSR-2026-0001) and a one-time default password.',
   },
   {
     q: 'What happens when a student logs in for the first time?',

@@ -26,8 +26,40 @@ export function generateSafePassword(length = 10): string {
   return result;
 }
 
+export function normalizeStudentIdInput(rawInput: string): string {
+  const trimmed = rawInput.trim().toUpperCase();
+  if (!trimmed) return '';
+
+  // Map official Roll No format (Y26BPH140001..Y26BPH140105) directly to KVSR-2026-0001..0105
+  const rollMatch = trimmed.match(/^Y26BPH14(\d{4})$/);
+  if (rollMatch) {
+    return `KVSR-2026-${rollMatch[1]}`;
+  }
+
+  // Collapse spaces/underscores/unicode dashes into standard hyphens
+  const hyphenated = trimmed
+    .replace(/[\s_\u2010-\u2015]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  // Normalize INST-YYYY-N (e.g. KVSR-2026-1, BPH01-2026-0042) or compact KVSR20260001 -> KVSR-2026-0001
+  const hyphenMatch = hyphenated.match(/^([A-Z0-9]+)-(\d{4})-(\d{1,4})$/);
+  if (hyphenMatch) {
+    const [, inst, year, seq] = hyphenMatch;
+    return `${inst}-${year}-${seq.padStart(4, '0')}`;
+  }
+  const compactMatch = hyphenated.match(/^([A-Z]+)(\d{4})(\d{1,4})$/);
+  if (compactMatch) {
+    const [, inst, year, seq] = compactMatch;
+    return `${inst}-${year}-${seq.padStart(4, '0')}`;
+  }
+
+  return hyphenated;
+}
+
 export function studentIdToSyntheticEmail(studentId: string): string {
-  const normalized = studentId.trim().toLowerCase().replace(/[^a-z0-9\-]/g, '');
+  const canonical = normalizeStudentIdInput(studentId);
+  const normalized = canonical.toLowerCase().replace(/[^a-z0-9\-]/g, '');
   return `${normalized}@students.quizforge.local`;
 }
 

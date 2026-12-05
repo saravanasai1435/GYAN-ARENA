@@ -71,6 +71,7 @@ import {
   generateShareCode,
   generateStudentId,
   getLegacyKvsrDefaultPasswords,
+  normalizeStudentIdInput,
   studentIdToSyntheticEmail,
 } from '../utils/idGenerator';
 import { parseStudentsCsv, type CsvStudentRow } from '../utils/csvAndExport';
@@ -334,6 +335,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const autoRosterSyncAttemptedRef = useRef<string | null>(null);
   const leaderboardInitUidRef = useRef<string | null>(null);
   const firestoreUsersLoadedRef = useRef(false);
+  const [firestoreUsersReady, setFirestoreUsersReady] = useState(false);
   const sheetsFallbackAttemptedRef = useRef<string | null>(null);
   const lastSheetsSyncAtRef = useRef(0);
 
@@ -399,6 +401,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!fbUser) {
         setWorkspaceAccessToken(null);
         firestoreUsersLoadedRef.current = false;
+        setFirestoreUsersReady(false);
         sheetsFallbackAttemptedRef.current = null;
         setCurrentUserId(null);
         setData(createEmptyWorkspaceData());
@@ -662,6 +665,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         query(collection(db, 'users'), where('instituteAdminUid', '==', me.uid)),
         (items) => {
           firestoreUsersLoadedRef.current = true;
+          setFirestoreUsersReady(true);
           setData((p) => ({ ...p, users: items }));
         }
       );
@@ -1142,18 +1146,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     studentId: string,
     password: string
   ): Promise<{ ok: boolean; error?: string }> => {
-    const cleanId = studentId.trim().toUpperCase();
+    const cleanId = normalizeStudentIdInput(studentId);
     if (!cleanId || !password) {
       return { ok: false, error: 'Enter your Student ID and password.' };
     }
 
+    const syntheticEmail = studentIdToSyntheticEmail(cleanId);
+    const trimmedPassword = password.trim();
+    const primaryCandidates =
+      trimmedPassword && trimmedPassword !== password ? [password, trimmedPassword] : [password];
+
+    let credUser: FirebaseUser | null = null;
+    let effectivePassword = password;
+    let lastAuthError: unknown = null;
+
+    for (const candidate of primaryCandidates) {
+      try {
+        const cred = await signInWithEmailAndPassword(auth, syntheticEmail, candidate);
+        credUser = cred.user;
+        effectivePassword = candidate;
+        break;
+      } catch (err) {
+        lastAuthError = err;
+      }
+    }
+
+    // Self-heal legacy KVSR default passwords (GyanDemo26 / Kvsr2378P..2481P) when logging in with WELCOME123
+    if (!credUser && trimmedPassword === DEFAULT_STUDENT_PASSWORD) {
+      const legacyCandidates = getLegacyKvsrDefaultPasswords(cleanId).filter(
+        (pw) => pw !== DEFAULT_STUDENT_PASSWORD
+      );
+      for (const legacyPw of legacyCandidates) {
+        try {
+          const cred = await signInWithEmailAndPassword(auth, syntheticEmail, legacyPw);
+          await updatePassword(cred.user, DEFAULT_STUDENT_PASSWORD).catch(() => {});
+          credUser = cred.user;
+          effectivePassword = DEFAULT_STUDENT_PASSWORD;
+          break;
+        } catch {
+          // Try next legacy password
+        }
+      }
+    }
+
+    if (!credUser) {
+      const rawErr = lastAuthError instanceof Error ? lastAuthError.message : String(lastAuthError || '');
+      if (
+        rawErr.includes('auth/invalid-credential') ||
+        rawErr.includes('auth/wrong-password') ||
+        rawErr.includes('auth/user-not-found')
+      ) {
+        if (
+          trimmedPassword.toLowerCase() === DEFAULT_STUDENT_PASSWORD.toLowerCase() &&
+          trimmedPassword !== DEFAULT_STUDENT_PASSWORD
+        ) {
+          return {
+            ok: false,
+            error: `Passwords are case-sensitive. Enter all-caps ${DEFAULT_STUDENT_PASSWORD}.`,
+          };
+        }
+        if (trimmedPassword === DEFAULT_STUDENT_PASSWORD) {
+          return {
+            ok: false,
+            error: `Cannot sign in as ${cleanId} with ${DEFAULT_STUDENT_PASSWORD}. Ensure your College Admin has signed in with Google once to sync the roster (or if ${cleanId} set a personal password earlier, remove ${syntheticEmail} in Firebase Console → Authentication → Users and click Sync 105 KVSR Roster).`,
+          };
+        }
+        return {
+          ok: false,
+          error: `Invalid credentials for ${cleanId}. Verify your Student ID and password (default first-login password is ${DEFAULT_STUDENT_PASSWORD}).`,
+        };
+      }
+      return { ok: false, error: formatAuthError(lastAuthError, 'Invalid Student ID or password.') };
+    }
+
     try {
-      const syntheticEmail = studentIdToSyntheticEmail(cleanId);
-      const cred = await signInWithEmailAndPassword(auth, syntheticEmail, password);
-      const snap = await getDoc(doc(db, 'users', cred.user.uid));
+      const snap = await getDoc(doc(db, 'users', credUser.uid));
       if (!snap.exists()) {
         await signOut(auth);
-        return { ok: false, error: 'Student profile not found in Firestore.' };
+        return {
+          ok: false,
+          error:
+            'Your account is not synced to the active database yet. Ask your College Admin to sign in with Google once to sync the 105-student roster.',
+        };
       }
       const profile = snap.data() as UserProfile;
       if (profile.role !== 'student') {
@@ -1164,7 +1238,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         await signOut(auth);
         return { ok: false, error: 'This student account has been disabled by your college admin.' };
       }
-      lastSignInPasswordRef.current = password;
+      lastSignInPasswordRef.current = effectivePassword;
       const instSnap = await getDoc(doc(db, 'institutes', profile.instituteId));
       setData((prev) => ({
         ...prev,
@@ -1188,6 +1262,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
       return { ok: false, error: 'Email and password are required.' };
+    }
+    if (cleanEmail === BOOTSTRAP_ADMIN_EMAIL) {
+      return {
+        ok: false,
+        error: `College Admin (${BOOTSTRAP_ADMIN_EMAIL}) signs in via the "Continue with Google" button above, not email/password.`,
+      };
     }
 
     try {
@@ -2969,7 +3049,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Auto-sync canonical 105-student KVSR CSV roster once when Admin signs in and students are missing
   useEffect(() => {
-    if (!authReady || !currentUserRecord || currentUserRecord.role !== 'admin') return;
+    if (!authReady || !currentUserRecord || currentUserRecord.role !== 'admin' || !firestoreUsersReady) return;
     if (autoRosterSyncAttemptedRef.current === currentUserRecord.uid) return;
 
     const timer = window.setTimeout(() => {
@@ -2983,13 +3063,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
       autoRosterSyncAttemptedRef.current = currentUserRecord.uid;
-      syncKvsrRosterToDb().catch((err) => {
-        console.warn('Auto KVSR roster sync skipped:', err);
-      });
-    }, 650);
+      syncKvsrRosterToDb()
+        .then((res) => {
+          if (res.created > 0) {
+            addToast(
+              'success',
+              `Synced ${res.created} KVSR student accounts (${DEFAULT_STUDENT_PASSWORD}, first login).`
+            );
+          }
+          if (res.blockedPersonalAuthIds.length > 0) {
+            addToast(
+              'info',
+              `${res.blockedPersonalAuthIds.length} student(s) still have an earlier personal password in Firebase Auth. Open Admissions & Roster for details.`
+            );
+          } else if (res.errors.length > 0) {
+            addToast('error', res.errors[0]);
+          }
+        })
+        .catch((err) => {
+          console.warn('Auto KVSR roster sync skipped:', err);
+        });
+    }, 500);
 
     return () => window.clearTimeout(timer);
-  }, [authReady, currentUserRecord?.uid, currentUserRecord?.role, data.users.length]);
+  }, [authReady, firestoreUsersReady, currentUserRecord?.uid, currentUserRecord?.role, data.users.length]);
 
   // Persist instant local fast-cache & silent background Google Sheets fallback DB (zero UI config menus)
   useEffect(() => {

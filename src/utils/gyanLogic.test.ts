@@ -7,6 +7,7 @@ import {
   generateStudentId,
   generateSafePassword,
   getLegacyKvsrDefaultPasswords,
+  normalizeStudentIdInput,
   studentIdToSyntheticEmail,
   validateDisplayName,
   getPasswordStrength,
@@ -114,8 +115,14 @@ test('generateSafePassword creates 10-char password without ambiguous chars', ()
   }
 });
 
-test('studentIdToSyntheticEmail maps student ID deterministically', () => {
+test('studentIdToSyntheticEmail and normalizeStudentIdInput normalize ID variants deterministically', () => {
   assert.equal(studentIdToSyntheticEmail('NIS-2026-0001'), 'nis-2026-0001@students.quizforge.local');
+  assert.equal(normalizeStudentIdInput(' kvsr-2026-1 '), 'KVSR-2026-0001');
+  assert.equal(normalizeStudentIdInput('KVSR 2026 0001'), 'KVSR-2026-0001');
+  assert.equal(normalizeStudentIdInput('KVSR20260042'), 'KVSR-2026-0042');
+  assert.equal(normalizeStudentIdInput('Y26BPH140005'), 'KVSR-2026-0005');
+  assert.equal(normalizeStudentIdInput('BPH01-2026-42'), 'BPH01-2026-0042');
+  assert.equal(studentIdToSyntheticEmail('Y26BPH140005'), 'kvsr-2026-0005@students.quizforge.local');
 });
 
 test('validateDisplayName enforces length and profanity filter', () => {

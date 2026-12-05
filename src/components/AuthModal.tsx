@@ -171,13 +171,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
                 type="password"
                 value={studentPassword}
                 onChange={(e) => setStudentPassword(e.target.value)}
-                placeholder="Enter issued or personal password"
+                placeholder="Enter password (first login: WELCOME123)"
                 required
                 className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#f8f9ff] dark:bg-[#07131a] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#006a61]"
               />
             </div>
             <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
-              No public student signup. Contact your KVSR faculty or college coordinator if you need your Student ID or password reset.
+              First-time students log in with their Student ID and default password <span className="font-mono font-semibold">WELCOME123</span>. Contact KVSR faculty if you need a password reset.
             </p>
             <button
               type="submit"
