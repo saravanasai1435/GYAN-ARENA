@@ -566,12 +566,14 @@ export const AdminTeacherDashboard: React.FC<{ onNavigate: (tab: WorkspaceTab) =
 
 export const StudentsManagementView: React.FC = () => {
   const {
+    currentUser,
     institute,
     users,
     batches,
     createStudentAccount,
     bulkCreateStudents,
     syncKvsrRosterToDb,
+    clearAndResyncKvsrRosterToDb,
     rosterSyncProgress,
     resetStudentPassword,
     toggleStudentDisabled,
@@ -591,6 +593,8 @@ export const StudentsManagementView: React.FC = () => {
   const [visibleCount, setVisibleCount] = useState(30);
   const [recentCredentials, setRecentCredentials] = useState<UserProfile[]>([]);
   const [showIdCards, setShowIdCards] = useState<UserProfile[] | null>(null);
+  const [confirmClearResync, setConfirmClearResync] = useState(false);
+  const [blockedAuthAccounts, setBlockedAuthAccounts] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
   const students = useMemo(
@@ -645,6 +649,7 @@ export const StudentsManagementView: React.FC = () => {
     setBusy(true);
     const res = await bulkCreateStudents(rows);
     setBusy(false);
+    setBlockedAuthAccounts(res.blockedPersonalAuthIds);
     setRecentCredentials((prev) => [...res.created, ...prev]);
     if (res.created.length > 0) {
       addToast(
@@ -666,6 +671,7 @@ export const StudentsManagementView: React.FC = () => {
     setBusy(true);
     const res = await syncKvsrRosterToDb();
     setBusy(false);
+    setBlockedAuthAccounts(res.blockedPersonalAuthIds);
     if (res.created > 0) {
       addToast(
         'success',
@@ -675,6 +681,23 @@ export const StudentsManagementView: React.FC = () => {
       );
     } else if (res.skipped > 0 && res.errors.length === 0) {
       addToast('info', `All ${res.skipped} KVSR students are already synced to the database.`);
+    }
+    if (res.errors.length > 0) {
+      addToast('error', res.errors[0]);
+    }
+  };
+
+  const handleClearAndResyncKvsrRoster = async () => {
+    setConfirmClearResync(false);
+    setBusy(true);
+    const res = await clearAndResyncKvsrRosterToDb();
+    setBusy(false);
+    setBlockedAuthAccounts(res.blockedPersonalAuthIds);
+    if (res.created > 0) {
+      addToast(
+        res.blockedPersonalAuthIds.length > 0 ? 'info' : 'success',
+        `Cleared ${res.cleared} old students and re-added ${res.created} students with password WELCOME123 (Pending First Login).`
+      );
     }
     if (res.errors.length > 0) {
       addToast('error', res.errors[0]);
@@ -726,6 +749,17 @@ export const StudentsManagementView: React.FC = () => {
                 : 'Sync 105 KVSR Roster'}
             </span>
           </button>
+          {currentUser?.role === 'admin' && (
+            <button
+              type="button"
+              onClick={() => setConfirmClearResync(true)}
+              disabled={busy || Boolean(rosterSyncProgress?.active)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#ba1a1a] text-white text-xs sm:text-sm font-semibold hover:bg-[#93000a] disabled:opacity-60 transition-colors"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>Clear &amp; Re-Sync (WELCOME123)</span>
+            </button>
+          )}
           <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] text-xs sm:text-sm font-semibold cursor-pointer hover:bg-[#e5eeff]">
             <Upload className="w-4 h-4" />
             <span>Upload CSV</span>
@@ -749,6 +783,65 @@ export const StudentsManagementView: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {confirmClearResync && (
+        <div role="alert" className="no-print rounded-xl border border-[#ba1a1a]/30 bg-[#ffdad6] dark:bg-[#4a1216] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-[#93000a] dark:text-[#ffdad6] space-y-1">
+            <p className="font-display font-bold text-sm">Clear all existing students and re-add 105 KVSR accounts?</p>
+            <p>
+              This deletes all student profiles &amp; leaderboard rows in Firestore, sets every student to <strong>Pending First Login</strong>, and assigns default password <code className="font-mono font-bold">WELCOME123</code>.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmClearResync(false)}
+              className="px-3 py-1.5 rounded-lg bg-white/80 dark:bg-[#0d212b] text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff]"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleClearAndResyncKvsrRoster}
+              className="px-3 py-1.5 rounded-lg bg-[#ba1a1a] text-white text-xs font-semibold hover:bg-[#93000a]"
+            >
+              Confirm Clear &amp; Re-Sync
+            </button>
+          </div>
+        </div>
+      )}
+
+      {blockedAuthAccounts.length > 0 && (
+        <div role="alert" className="no-print rounded-xl border border-[#db8c00]/40 bg-[#fff8e6] dark:bg-[#3a2800] p-4 space-y-2 text-xs text-[#5d3f00] dark:text-[#ffe39f]">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-display font-bold text-sm">
+              {blockedAuthAccounts.length} account(s) already set a personal password in Firebase Authentication
+            </p>
+            <button
+              type="button"
+              onClick={() => setBlockedAuthAccounts([])}
+              className="text-xs font-semibold underline"
+            >
+              Dismiss
+            </button>
+          </div>
+          <p>
+            Because Starter Tier does not allow server-side password overrides, delete these Auth accounts in{' '}
+            <a
+              href="https://console.firebase.google.com/project/gen-lang-client-0897293006/authentication/users"
+              target="_blank"
+              rel="noreferrer"
+              className="font-bold underline"
+            >
+              Firebase Console → Authentication → Users
+            </a>{' '}
+            and then click <strong>Sync 105 KVSR Roster</strong> to recreate them with <code className="font-mono font-bold">WELCOME123</code>:
+          </p>
+          <p className="font-mono text-[11px] break-all bg-white/60 dark:bg-black/20 rounded p-2">
+            {blockedAuthAccounts.join(', ')}
+          </p>
+        </div>
+      )}
 
       {/* Create Student Form */}
       <form

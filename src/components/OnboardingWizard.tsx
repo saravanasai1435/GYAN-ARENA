@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Lock, UserCheck, Palette } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { getPasswordStrength, validateDisplayName } from '../utils/idGenerator';
+import { DEFAULT_STUDENT_PASSWORD, getPasswordStrength, validateDisplayName } from '../utils/idGenerator';
 
 const AVATAR_COLORS = ['#00242b', '#006a61', '#db8c00', '#0e3a43', '#244c56', '#ba1a1a'];
 
@@ -18,7 +18,7 @@ export const OnboardingWizard: React.FC = () => {
 
   if (!currentUser) return null;
 
-  const strength = getPasswordStrength(newPassword, currentUser.defaultPassword);
+  const strength = getPasswordStrength(newPassword, currentUser.defaultPassword || DEFAULT_STUDENT_PASSWORD);
 
   const handleNextStep1 = (e: React.FormEvent) => {
     e.preventDefault();

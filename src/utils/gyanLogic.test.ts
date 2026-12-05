@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  DEFAULT_STUDENT_PASSWORD,
   generateStudentId,
   generateSafePassword,
+  getLegacyKvsrDefaultPasswords,
   studentIdToSyntheticEmail,
   validateDisplayName,
   getPasswordStrength,
@@ -1893,38 +1895,40 @@ test('computeStudentLevelingSummary & buildGlobalLeaderboard count only best per
   assert.equal(summary.avgAccuracy, 100);
 });
 
-test('KVSR-student-credentials CSV parses all 105 student accounts within Firestore validation bounds', () => {
+test('KVSR-student-credentials CSV sets all 105 accounts to WELCOME123 and Pending First Login', () => {
   const csvPath = path.resolve(process.cwd(), 'public/assets/aistudio/KVSR-student-credentials_3113ac7a.csv');
   const csvText = fs.readFileSync(csvPath, 'utf8');
   const rows = parseStudentsCsv(csvText);
 
   assert.equal(rows.length, 105);
 
-  // First student (Pending First Login)
   assert.equal(rows[0].fullName, 'ALLADA CHANDRA KRANTHI NAIDU');
   assert.equal(rows[0].studentId, 'KVSR-2026-0001');
-  assert.equal(rows[0].defaultPassword, 'GyanDemo26');
+  assert.equal(rows[0].defaultPassword, DEFAULT_STUDENT_PASSWORD);
   assert.equal(rows[0].rollNo, 'Y26BPH140001 (Adm 2377)');
   assert.equal(rows[0].batchName, 'I B.Pharm (2026-27)');
   assert.equal(rows[0].onboardingComplete, false);
 
-  // Second student (Active)
   assert.equal(rows[1].fullName, 'GADDIPATI RAM TEJESWAR');
   assert.equal(rows[1].studentId, 'KVSR-2026-0002');
-  assert.equal(rows[1].defaultPassword, 'Kvsr2378P');
+  assert.equal(rows[1].defaultPassword, DEFAULT_STUDENT_PASSWORD);
   assert.equal(rows[1].rollNo, 'Y26BPH140002 (Adm 2378)');
-  assert.equal(rows[1].onboardingComplete, true);
+  assert.equal(rows[1].onboardingComplete, false);
 
-  // Last student (Active)
   const last = rows[104];
   assert.equal(last.fullName, 'YELUBANDI BHAVYA SUDHA SAHITHI');
   assert.equal(last.studentId, 'KVSR-2026-0105');
-  assert.equal(last.defaultPassword, 'Kvsr2481P');
+  assert.equal(last.defaultPassword, DEFAULT_STUDENT_PASSWORD);
   assert.equal(last.rollNo, 'Y26BPH140105 (Adm 2481)');
   assert.equal(last.batchName, 'I B.Pharm (2026-27)');
-  assert.equal(last.onboardingComplete, true);
+  assert.equal(last.onboardingComplete, false);
 
-  // Validate uniqueness and Firestore rules field length constraints across all 105 accounts
+  // Legacy password lookup supports upgrading old accounts without deleting Auth first
+  assert.deepEqual(getLegacyKvsrDefaultPasswords('KVSR-2026-0001'), ['WELCOME123', 'GyanDemo26']);
+  assert.deepEqual(getLegacyKvsrDefaultPasswords('KVSR-2026-0002'), ['WELCOME123', 'Kvsr2378P']);
+  assert.deepEqual(getLegacyKvsrDefaultPasswords('KVSR-2026-0105'), ['WELCOME123', 'Kvsr2481P']);
+
+  // Validate uniqueness, WELCOME123 default password, Pending First Login, and Firestore bounds
   const seenIds = new Set<string>();
   for (const row of rows) {
     assert.ok(row.studentId && row.studentId.startsWith('KVSR-2026-'), `Invalid ID: ${row.studentId}`);
@@ -1932,7 +1936,8 @@ test('KVSR-student-credentials CSV parses all 105 student accounts within Firest
     seenIds.add(row.studentId!);
     assert.ok(row.fullName.length >= 2 && row.fullName.length <= 80, `Invalid fullName length: ${row.fullName}`);
     assert.ok(row.rollNo.length <= 32, `RollNo exceeds 32 chars: ${row.rollNo}`);
-    assert.ok(row.defaultPassword && row.defaultPassword.length >= 8, `Weak/missing password for ${row.studentId}`);
+    assert.equal(row.defaultPassword, 'WELCOME123');
+    assert.equal(row.onboardingComplete, false);
   }
 });
 

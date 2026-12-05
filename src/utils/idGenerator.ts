@@ -1,4 +1,5 @@
 const SAFE_CHARSET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+export const DEFAULT_STUDENT_PASSWORD = 'WELCOME123';
 
 const PROFANITY_LIST = [
   'fuck', 'shit', 'bitch', 'asshole', 'bastard', 'damn', 'cunt', 'dick', 'slut', 'whore',
@@ -28,6 +29,21 @@ export function generateSafePassword(length = 10): string {
 export function studentIdToSyntheticEmail(studentId: string): string {
   const normalized = studentId.trim().toLowerCase().replace(/[^a-z0-9\-]/g, '');
   return `${normalized}@students.quizforge.local`;
+}
+
+export function getLegacyKvsrDefaultPasswords(studentId: string): string[] {
+  const clean = studentId.trim().toUpperCase();
+  const m = clean.match(/^KVSR-2026-(\d{4})$/);
+  if (!m) return [DEFAULT_STUDENT_PASSWORD];
+  const seq = Number(m[1]);
+  if (seq === 1) {
+    return [DEFAULT_STUDENT_PASSWORD, 'GyanDemo26'];
+  }
+  if (seq >= 2 && seq <= 105) {
+    const admNum = 2377 + (seq - 1);
+    return [DEFAULT_STUDENT_PASSWORD, `Kvsr${admNum}P`];
+  }
+  return [DEFAULT_STUDENT_PASSWORD];
 }
 
 export function generateShareCode(length = 6): string {

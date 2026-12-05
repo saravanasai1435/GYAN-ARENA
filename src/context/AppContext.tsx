@@ -67,13 +67,14 @@ import type {
 } from '../types';
 import {
   canChangeDisplayName,
-  generateSafePassword,
+  DEFAULT_STUDENT_PASSWORD,
   generateShareCode,
   generateStudentId,
+  getLegacyKvsrDefaultPasswords,
   studentIdToSyntheticEmail,
 } from '../utils/idGenerator';
 import { parseStudentsCsv, type CsvStudentRow } from '../utils/csvAndExport';
-import { loadFastCacheSnapshot, saveFastCacheSnapshot } from '../utils/fastCache';
+import { clearFastCacheSnapshot, loadFastCacheSnapshot, saveFastCacheSnapshot } from '../utils/fastCache';
 import {
   getWorkspaceAccessToken,
   readEmergencyFallbackFromGoogleSheets,
@@ -171,8 +172,18 @@ interface AppContextValue {
     phone?: string;
     email?: string;
   }) => Promise<{ student?: UserProfile; error?: string }>;
-  bulkCreateStudents: (rows: CsvStudentRow[]) => Promise<{ created: UserProfile[]; skipped: number; errors: string[] }>;
-  syncKvsrRosterToDb: () => Promise<{ created: number; skipped: number; errors: string[] }>;
+  bulkCreateStudents: (
+    rows: CsvStudentRow[],
+    options?: { overrideUsers?: UserProfile[]; overrideBatches?: Batch[]; forceFirstLogin?: boolean }
+  ) => Promise<{ created: UserProfile[]; skipped: number; blockedPersonalAuthIds: string[]; errors: string[] }>;
+  syncKvsrRosterToDb: () => Promise<{ created: number; skipped: number; blockedPersonalAuthIds: string[]; errors: string[] }>;
+  clearAndResyncKvsrRosterToDb: () => Promise<{
+    cleared: number;
+    created: number;
+    skipped: number;
+    blockedPersonalAuthIds: string[];
+    errors: string[];
+  }>;
   rosterSyncProgress: { active: boolean; current: number; total: number } | null;
   resetStudentPassword: (studentUid: string) => Promise<string | null>;
   toggleStudentDisabled: (studentUid: string) => Promise<void>;
@@ -1536,7 +1547,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const seq = getNextStudentSequence(data.users);
     const year = new Date().getFullYear();
     const studentId = generateStudentId(data.institute.code, year, seq);
-    const defaultPassword = generateSafePassword(10);
+    const defaultPassword = DEFAULT_STUDENT_PASSWORD;
     const batch = data.batches.find((b) => b.id === payload.batchId);
     const nowIso = new Date().toISOString();
 
@@ -1609,14 +1620,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const bulkCreateStudents = async (
-    rows: CsvStudentRow[]
-  ): Promise<{ created: UserProfile[]; skipped: number; errors: string[] }> => {
+    rows: CsvStudentRow[],
+    options?: { overrideUsers?: UserProfile[]; overrideBatches?: Batch[]; forceFirstLogin?: boolean }
+  ): Promise<{ created: UserProfile[]; skipped: number; blockedPersonalAuthIds: string[]; errors: string[] }> => {
     if (!currentUserRecord || (currentUserRecord.role !== 'admin' && currentUserRecord.role !== 'teacher')) {
-      return { created: [], skipped: 0, errors: ['Only institute staff can bulk import students.'] };
+      return { created: [], skipped: 0, blockedPersonalAuthIds: [], errors: ['Only institute staff can bulk import students.'] };
     }
 
+    const baseUsers = options?.overrideUsers ?? data.users;
+    const baseBatches = options?.overrideBatches ?? data.batches;
+
     const nowIso = new Date().toISOString();
-    const workingBatches = [...data.batches];
+    const workingBatches = [...baseBatches];
     if (workingBatches.length === 0) {
       const starterBatch: Batch = {
         id: 'batch_ibpharm_2026_27',
@@ -1635,7 +1650,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     const existingByStudentId = new Map<string, UserProfile>();
-    for (const u of data.users) {
+    for (const u of baseUsers) {
       if (u.role === 'student' && u.studentId) {
         existingByStudentId.set(u.studentId.trim().toUpperCase(), u);
       }
@@ -1643,8 +1658,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const created: UserProfile[] = [];
     const errors: string[] = [];
+    const blockedPersonalAuthIds: string[] = [];
     let skipped = 0;
-    let nextSeq = getNextStudentSequence(data.users);
+    let nextSeq = getNextStudentSequence(baseUsers);
     const year = new Date().getFullYear();
 
     const { secondaryAuth, cleanup } = getSecondaryAppAndAuth();
@@ -1687,7 +1703,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const seqForRow = nextSeq++;
         const studentId = requestedId || generateStudentId(data.institute.code, year, seqForRow);
-        const defaultPassword = row.defaultPassword || generateSafePassword(10);
+        const defaultPassword = row.defaultPassword || DEFAULT_STUDENT_PASSWORD;
         toProvision.push({
           row,
           batch,
@@ -1698,46 +1714,78 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       }
 
-      // Create Firebase Auth student accounts in bounded parallel batches (8x faster roster sync)
+      const enqueueStudentProfile = (item: PreparedRow, uid: string) => {
+        const isOnboardingActive = options?.forceFirstLogin ? false : item.row.onboardingComplete === true;
+        const cleanFullName = item.row.fullName.trim().slice(0, 80);
+        const student: UserProfile = {
+          uid,
+          role: 'student',
+          instituteId: data.institute.id,
+          instituteAdminUid: data.institute.adminUid,
+          studentId: item.studentId,
+          rollNo: item.rollNo,
+          fullName: cleanFullName,
+          ...(isOnboardingActive ? { displayName: cleanFullName.slice(0, 30) } : {}),
+          avatarColor: '#1E40AF',
+          preferredLanguage: 'en',
+          onboardingComplete: isOnboardingActive,
+          disabled: false,
+          batchIds: item.batch ? [item.batch.id] : [],
+          teacherIds: item.batch?.teacherIds ?? [],
+          xp: 0,
+          streak: 0,
+          badges: [],
+          defaultPassword: item.defaultPassword,
+          passwordChanged: isOnboardingActive,
+          email: item.row.email,
+          phone: item.row.phone,
+          createdAt: nowIso,
+        };
+
+        pendingDbWrites.push({ student, email: item.row.email, phone: item.row.phone });
+        created.push(student);
+        existingByStudentId.set(item.studentId, student);
+        if (item.batch) {
+          const list = byBatch.get(item.batch.id) || [];
+          list.push(uid);
+          byBatch.set(item.batch.id, list);
+        }
+      };
+
+      const alreadyInAuthQueue: PreparedRow[] = [];
+
+      // Pass 1: Parallel Firebase Auth account creation (8x faster for fresh/deleted Auth accounts)
       const AUTH_CONCURRENCY = 8;
       let abortAuthDisabled = false;
       for (let i = 0; i < toProvision.length && !abortAuthDisabled; i += AUTH_CONCURRENCY) {
         const chunk = toProvision.slice(i, i + AUTH_CONCURRENCY);
         const results = await Promise.all(
           chunk.map(async (item) => {
-            let uid = '';
             try {
               const cred = await createUserWithEmailAndPassword(
                 secondaryAuth,
                 item.syntheticEmail,
                 item.defaultPassword
               );
-              uid = cred.user.uid;
+              return { item, uid: cred.user.uid, existsInAuth: false, error: '' };
             } catch (err) {
               const raw = err instanceof Error ? err.message : String(err);
               if (raw.includes('auth/email-already-in-use')) {
-                try {
-                  const signCred = await signInWithEmailAndPassword(
-                    secondaryAuth,
-                    item.syntheticEmail,
-                    item.defaultPassword
-                  );
-                  uid = signCred.user.uid;
-                } catch {
-                  return { item, uid: '', skipped: true as const, error: '' };
-                }
-              } else {
-                const formatted = formatAuthError(err, `Auth creation failed for ${item.row.fullName}`);
-                return { item, uid: '', skipped: false as const, error: formatted };
+                return { item, uid: '', existsInAuth: true, error: '' };
               }
+              return {
+                item,
+                uid: '',
+                existsInAuth: false,
+                error: formatAuthError(err, `Auth creation failed for ${item.row.fullName}`),
+              };
             }
-            return { item, uid, skipped: false as const, error: '' };
           })
         );
 
         for (const res of results) {
-          if (res.skipped) {
-            skipped += 1;
+          if (res.existsInAuth) {
+            alreadyInAuthQueue.push(res.item);
             continue;
           }
           if (res.error || !res.uid) {
@@ -1749,47 +1797,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
             continue;
           }
-
-          const { item, uid } = res;
-          const isOnboardingActive = item.row.onboardingComplete === true;
-          const cleanFullName = item.row.fullName.trim().slice(0, 80);
-          const student: UserProfile = {
-            uid,
-            role: 'student',
-            instituteId: data.institute.id,
-            instituteAdminUid: data.institute.adminUid,
-            studentId: item.studentId,
-            rollNo: item.rollNo,
-            fullName: cleanFullName,
-            ...(isOnboardingActive ? { displayName: cleanFullName.slice(0, 30) } : {}),
-            avatarColor: '#1E40AF',
-            preferredLanguage: 'en',
-            onboardingComplete: isOnboardingActive,
-            disabled: false,
-            batchIds: item.batch ? [item.batch.id] : [],
-            teacherIds: item.batch?.teacherIds ?? [],
-            xp: 0,
-            streak: 0,
-            badges: [],
-            defaultPassword: item.defaultPassword,
-            passwordChanged: isOnboardingActive,
-            email: item.row.email,
-            phone: item.row.phone,
-            createdAt: nowIso,
-          };
-
-          pendingDbWrites.push({ student, email: item.row.email, phone: item.row.phone });
-          created.push(student);
-          existingByStudentId.set(item.studentId, student);
-          if (item.batch) {
-            const list = byBatch.get(item.batch.id) || [];
-            list.push(uid);
-            byBatch.set(item.batch.id, list);
-          }
+          enqueueStudentProfile(res.item, res.uid);
         }
 
         const processed = Math.min(skipped + i + chunk.length, rows.length);
         setRosterSyncProgress({ active: true, current: processed, total: rows.length });
+      }
+
+      // Pass 2: Sequentially sign into any pre-existing Auth accounts using target or legacy CSV passwords
+      // and upgrade their Auth password to WELCOME123 without secondaryAuth session races
+      for (let idx = 0; idx < alreadyInAuthQueue.length; idx += 1) {
+        const item = alreadyInAuthQueue[idx];
+        const candidates = Array.from(
+          new Set([item.defaultPassword, ...getLegacyKvsrDefaultPasswords(item.studentId)])
+        );
+        let resolvedUid = '';
+        for (const pw of candidates) {
+          try {
+            const signCred = await signInWithEmailAndPassword(
+              secondaryAuth,
+              item.syntheticEmail,
+              pw
+            );
+            if (pw !== item.defaultPassword) {
+              await updatePassword(signCred.user, item.defaultPassword);
+            }
+            resolvedUid = signCred.user.uid;
+            break;
+          } catch {
+            // Try next candidate password
+          }
+        }
+        await signOut(secondaryAuth).catch(() => {});
+
+        if (resolvedUid) {
+          enqueueStudentProfile(item, resolvedUid);
+        } else {
+          blockedPersonalAuthIds.push(`${item.studentId} (${item.syntheticEmail})`);
+        }
+
+        if (idx % 4 === 0 || idx === alreadyInAuthQueue.length - 1) {
+          setRosterSyncProgress({
+            active: true,
+            current: Math.min(rows.length, skipped + created.length + idx + 1),
+            total: rows.length,
+          });
+        }
       }
 
       // Commit Firestore user & private PII records in safe batches (80 users = 160 writes < 500 limit)
@@ -1824,46 +1877,221 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const mergedNew = created.filter((u) => !existingUids.has(u.uid));
         return { ...prev, users: [...prev.users, ...mergedNew] };
       });
-      await appendAuditLog('STUDENTS_CSV_UPLOAD', `Provisioned ${created.length} student accounts via CSV.`);
+      await appendAuditLog(
+        'STUDENTS_CSV_UPLOAD',
+        `Provisioned ${created.length} student accounts (${DEFAULT_STUDENT_PASSWORD}, first login).`
+      );
     }
-    return { created, skipped, errors };
+    if (blockedPersonalAuthIds.length > 0) {
+      errors.push(
+        `${blockedPersonalAuthIds.length} student accounts already have a personal password in Firebase Authentication and must be deleted from Firebase Console → Authentication → Users before recreating with ${DEFAULT_STUDENT_PASSWORD}.`
+      );
+    }
+    return { created, skipped, blockedPersonalAuthIds, errors };
   };
 
   const syncKvsrRosterToDb = async (): Promise<{
     created: number;
     skipped: number;
+    blockedPersonalAuthIds: string[];
     errors: string[];
   }> => {
     if (!currentUserRecord || (currentUserRecord.role !== 'admin' && currentUserRecord.role !== 'teacher')) {
-      return { created: 0, skipped: 0, errors: ['Only institute staff can sync the student roster.'] };
+      return { created: 0, skipped: 0, blockedPersonalAuthIds: [], errors: ['Only institute staff can sync the student roster.'] };
     }
     try {
       const res = await fetch(KVSR_ROSTER_CSV_URL);
       if (!res.ok) {
-        return { created: 0, skipped: 0, errors: ['Could not load KVSR student roster CSV.'] };
+        return { created: 0, skipped: 0, blockedPersonalAuthIds: [], errors: ['Could not load KVSR student roster CSV.'] };
       }
       const csvText = await res.text();
       const rows = parseStudentsCsv(csvText);
       if (rows.length === 0) {
-        return { created: 0, skipped: 0, errors: ['KVSR roster CSV is empty.'] };
+        return { created: 0, skipped: 0, blockedPersonalAuthIds: [], errors: ['KVSR roster CSV is empty.'] };
       }
       const result = await bulkCreateStudents(rows);
       return {
         created: result.created.length,
         skipped: result.skipped,
+        blockedPersonalAuthIds: result.blockedPersonalAuthIds,
         errors: result.errors,
       };
     } catch (err) {
       return {
         created: 0,
         skipped: 0,
+        blockedPersonalAuthIds: [],
         errors: [err instanceof Error ? err.message : 'Network error syncing KVSR roster.'],
       };
     }
   };
 
+  const clearAndResyncKvsrRosterToDb = async (): Promise<{
+    cleared: number;
+    created: number;
+    skipped: number;
+    blockedPersonalAuthIds: string[];
+    errors: string[];
+  }> => {
+    if (!currentUserRecord || currentUserRecord.role !== 'admin') {
+      return {
+        cleared: 0,
+        created: 0,
+        skipped: 0,
+        blockedPersonalAuthIds: [],
+        errors: ['Only College Admin can clear and re-sync the entire student roster.'],
+      };
+    }
+
+    const adminUid = data.institute.adminUid || currentUserRecord.uid;
+    try {
+      const res = await fetch(KVSR_ROSTER_CSV_URL);
+      if (!res.ok) {
+        return {
+          cleared: 0,
+          created: 0,
+          skipped: 0,
+          blockedPersonalAuthIds: [],
+          errors: ['Could not load KVSR student roster CSV.'],
+        };
+      }
+      const csvText = await res.text();
+      const rows = parseStudentsCsv(csvText);
+      if (rows.length === 0) {
+        return {
+          cleared: 0,
+          created: 0,
+          skipped: 0,
+          blockedPersonalAuthIds: [],
+          errors: ['KVSR roster CSV is empty.'],
+        };
+      }
+
+      // 1. Collect all student UIDs currently stored in Firestore + local state
+      const usersSnap = await getDocs(
+        query(collection(db, 'users'), where('instituteAdminUid', '==', adminUid))
+      );
+      const studentUids = new Set<string>();
+      for (const d of usersSnap.docs) {
+        const u = d.data() as UserProfile;
+        if (u.role === 'student') studentUids.add(u.uid || d.id);
+      }
+      for (const u of data.users) {
+        if (u.role === 'student') studentUids.add(u.uid);
+      }
+      const studentUidList = Array.from(studentUids);
+
+      // 2. Delete all student profiles, private PII docs, and leaderboard docs in safe Firestore batches
+      const deleteRefs = studentUidList.flatMap((uid) => [
+        doc(db, 'users', uid),
+        doc(db, 'users', uid, 'private', 'pii'),
+        doc(db, 'leaderboard', uid),
+      ]);
+      for (let i = 0; i < deleteRefs.length; i += 150) {
+        const chunk = deleteRefs.slice(i, i + 150);
+        const wb = writeBatch(db);
+        for (const ref of chunk) {
+          wb.delete(ref);
+        }
+        await wb.commit();
+      }
+
+      // 3. Clear student UID references across batches, quizzes, assignments & announcements
+      const [bSnap, qSnap, aSnap, annSnap] = await Promise.all([
+        getDocs(query(collection(db, 'batches'), where('instituteAdminUid', '==', adminUid))),
+        getDocs(query(collection(db, 'quizzes'), where('instituteAdminUid', '==', adminUid))),
+        getDocs(query(collection(db, 'assignments'), where('instituteAdminUid', '==', adminUid))),
+        getDocs(query(collection(db, 'announcements'), where('instituteAdminUid', '==', adminUid))),
+      ]);
+
+      const clearTasks: Array<() => Promise<void>> = [];
+      for (const d of bSnap.docs) {
+        clearTasks.push(() => updateDoc(d.ref, { studentIds: [] }).catch(() => {}));
+      }
+      for (const d of qSnap.docs) {
+        clearTasks.push(() => updateDoc(d.ref, { allowedStudentIds: [] }).catch(() => {}));
+      }
+      for (const d of aSnap.docs) {
+        clearTasks.push(() => updateDoc(d.ref, { targetStudentIds: [] }).catch(() => {}));
+      }
+      for (const d of annSnap.docs) {
+        clearTasks.push(() => updateDoc(d.ref, { targetStudentIds: [] }).catch(() => {}));
+      }
+      for (let i = 0; i < clearTasks.length; i += 20) {
+        await Promise.all(clearTasks.slice(i, i + 20).map((fn) => fn()));
+      }
+
+      clearFastCacheSnapshot(`${data.institute.id}_${currentUserRecord.uid}`);
+
+      const staffOnlyUsers = data.users.filter((u) => u.role !== 'student');
+      const clearedBatches = data.batches.map((b) => ({ ...b, studentIds: [] }));
+      setData((prev) => ({
+        ...prev,
+        users: prev.users.filter((u) => u.role !== 'student'),
+        batches: prev.batches.map((b) => ({ ...b, studentIds: [] })),
+        quizzes: prev.quizzes.map((q) => ({ ...q, allowedStudentIds: [] })),
+        assignments: prev.assignments.map((a) => ({ ...a, targetStudentIds: [] })),
+        announcements: prev.announcements.map((an) => ({ ...an, targetStudentIds: [] })),
+      }));
+      setLeaderboardEntries((prev) => prev.filter((e) => !studentUids.has(e.uid)));
+
+      // 4. Re-provision all 105 roster students with WELCOME123 & Pending First Login
+      const provisionRes = await bulkCreateStudents(rows, {
+        overrideUsers: staffOnlyUsers,
+        overrideBatches: clearedBatches,
+        forceFirstLogin: true,
+      });
+
+      await appendAuditLog(
+        'KVSR_ROSTER_CLEARED_AND_RESYNCED',
+        `Cleared ${studentUidList.length} students and provisioned ${provisionRes.created.length} roster accounts with ${DEFAULT_STUDENT_PASSWORD} (first login).`
+      );
+
+      return {
+        cleared: studentUidList.length,
+        created: provisionRes.created.length,
+        skipped: provisionRes.skipped,
+        blockedPersonalAuthIds: provisionRes.blockedPersonalAuthIds,
+        errors: provisionRes.errors,
+      };
+    } catch (err) {
+      return {
+        cleared: 0,
+        created: 0,
+        skipped: 0,
+        blockedPersonalAuthIds: [],
+        errors: [err instanceof Error ? err.message : 'Failed clearing and re-syncing student roster.'],
+      };
+    }
+  };
+
   const resetStudentPassword = async (studentUid: string): Promise<string | null> => {
-    const newPw = generateSafePassword(10);
+    const newPw = DEFAULT_STUDENT_PASSWORD;
+    const target = data.users.find((u) => u.uid === studentUid);
+    let authUpdated = false;
+
+    if (target?.studentId) {
+      const syntheticEmail = studentIdToSyntheticEmail(target.studentId);
+      const { secondaryAuth, cleanup } = getSecondaryAppAndAuth();
+      try {
+        for (const candidate of getLegacyKvsrDefaultPasswords(target.studentId)) {
+          try {
+            const cred = await signInWithEmailAndPassword(secondaryAuth, syntheticEmail, candidate);
+            if (candidate !== newPw) {
+              await updatePassword(cred.user, newPw);
+            }
+            authUpdated = true;
+            break;
+          } catch {
+            // Try next candidate
+          }
+        }
+        await signOut(secondaryAuth).catch(() => {});
+      } finally {
+        await cleanup();
+      }
+    }
+
     try {
       await updateDoc(doc(db, 'users', studentUid), { onboardingComplete: false });
     } catch (err) {
@@ -1879,12 +2107,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
     await appendAuditLog(
       'PASSWORD_RESET',
-      `Re-enabled first-login onboarding for student ${studentUid}`,
+      `Re-enabled first-login onboarding (${newPw}) for student ${studentUid}`,
       studentUid
     );
     addToast(
-      'info',
-      'First-login onboarding re-enabled in Firestore. Firebase Auth credentials remain managed via Firebase Authentication.'
+      authUpdated ? 'success' : 'info',
+      authUpdated
+        ? `Reset ${target?.studentId} password to ${newPw} and enabled first-login onboarding.`
+        : 'First-login onboarding re-enabled in Firestore. If the student set a personal passcode in Firebase Auth, remove their Auth user in Firebase Console to reset login password to WELCOME123.'
     );
     return newPw;
   };
@@ -2878,6 +3108,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     createStudentAccount,
     bulkCreateStudents,
     syncKvsrRosterToDb,
+    clearAndResyncKvsrRosterToDb,
     rosterSyncProgress,
     resetStudentPassword,
     toggleStudentDisabled,
