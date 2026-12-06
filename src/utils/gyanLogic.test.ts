@@ -40,7 +40,12 @@ import {
 import { createEmptyWorkspaceData } from '../data/seedData';
 import {
   buildProviderOrder,
+  DEFAULT_NVIDIA_TEXT_MODELS,
+  DEFAULT_NVIDIA_VISION_MODELS,
   extractJsonObject,
+  getActiveNvidiaTextModel,
+  getActiveNvidiaVisionModel,
+  isQuotaOrRateLimitError,
   normalizeQuestionType,
   runAiCompletionWithFallback,
   validateGeneratedQuestions,
@@ -2620,7 +2625,7 @@ test('AI completion routes Google first, switches to OpenRouter on error/empty a
   assert.equal(res1.text, 'Google answer works');
   assert.deepEqual(calls1, ['google']);
 
-  // 2. Google errors -> switches to OpenRouter -> succeeds without calling NVIDIA
+  // 2. Google returns a non-quota error -> switches to OpenRouter -> succeeds without calling NVIDIA
   const calls2: string[] = [];
   const res2 = await runAiCompletionWithFallback(
     { systemPrompt: 'sys', userPrompt: 'hi', jsonMode: false },
@@ -2628,7 +2633,7 @@ test('AI completion routes Google first, switches to OpenRouter on error/empty a
       keys,
       invokeProvider: async ({ provider }) => {
         calls2.push(provider);
-        if (provider === 'google') throw new Error('429 RESOURCE_EXHAUSTED');
+        if (provider === 'google') throw new Error('500 Upstream temporary failure');
         if (provider === 'openrouter') return 'OpenRouter backup answer';
         throw new Error('Should not reach nvidia');
       },
@@ -2663,6 +2668,59 @@ test('AI completion routes Google first, switches to OpenRouter on error/empty a
   assert.equal(res3.provider, 'nvidia');
   assert.deepEqual(res3.attemptedProviders, ['google', 'openrouter', 'nvidia']);
   assert.ok(calls3.includes('google') && calls3.includes('openrouter') && calls3.includes('nvidia'));
+});
+
+test('Quota or rate-limit errors from Google or any provider immediately retry with NVIDIA NIM and active model defaults are configured', async () => {
+  assert.equal(isQuotaOrRateLimitError('429 RESOURCE_EXHAUSTED: You exceeded your current quota'), true);
+  assert.equal(isQuotaOrRateLimitError('Rate limit reached, too many requests'), true);
+  assert.equal(isQuotaOrRateLimitError('insufficient_quota on account billing'), true);
+  assert.equal(isQuotaOrRateLimitError('Invalid JSON syntax at position 10'), false);
+
+  assert.equal(DEFAULT_NVIDIA_TEXT_MODELS[0], 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
+  assert.equal(DEFAULT_NVIDIA_VISION_MODELS[0], 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
+  assert.ok(getActiveNvidiaTextModel().length > 0);
+  assert.ok(getActiveNvidiaVisionModel().length > 0);
+
+  const keys = { google: 'g_test', openrouter: 'or_test', nvidia: 'nv_test' };
+
+  // Google quota exceeded -> immediately retries with NVIDIA before OpenRouter
+  const quotaCalls1: Array<{ provider: string; model: string }> = [];
+  const quotaRes1 = await runAiCompletionWithFallback(
+    { systemPrompt: 'sys', userPrompt: 'hi', jsonMode: false },
+    {
+      keys,
+      priorityEnv: 'google,openrouter,nvidia',
+      invokeProvider: async ({ provider, model }) => {
+        quotaCalls1.push({ provider, model });
+        if (provider === 'google') throw new Error('429 RESOURCE_EXHAUSTED: Quota exceeded');
+        if (provider === 'nvidia') return 'Recovered via NVIDIA';
+        throw new Error('Should retry NVIDIA before OpenRouter on quota error');
+      },
+    }
+  );
+  assert.equal(quotaRes1.provider, 'nvidia');
+  assert.equal(quotaRes1.model, DEFAULT_NVIDIA_TEXT_MODELS[0]);
+  assert.equal(quotaRes1.text, 'Recovered via NVIDIA');
+  assert.deepEqual(quotaRes1.attemptedProviders, ['google', 'nvidia']);
+  assert.equal(quotaCalls1[0].provider, 'google');
+  assert.equal(quotaCalls1[1].provider, 'nvidia');
+
+  // OpenRouter quota exceeded (even when priority omits nvidia) -> immediately retries with NVIDIA
+  const quotaRes2 = await runAiCompletionWithFallback(
+    { systemPrompt: 'sys', userPrompt: 'hi', jsonMode: false },
+    {
+      keys,
+      priorityEnv: 'openrouter',
+      invokeProvider: async ({ provider }) => {
+        if (provider === 'openrouter') throw new Error('HTTP 429: Rate limit exceeded');
+        if (provider === 'nvidia') return 'NVIDIA caught OpenRouter quota limit';
+        throw new Error('Should not reach google');
+      },
+    }
+  );
+  assert.equal(quotaRes2.provider, 'nvidia');
+  assert.deepEqual(quotaRes2.attemptedProviders, ['openrouter', 'nvidia']);
+  assert.equal(quotaRes2.text, 'NVIDIA caught OpenRouter quota limit');
 });
 
 test('Pre-authorized teachers (smeeravali27@gmail.com & chnb137@gmail.com) resolve Google Auth roles accurately', () => {

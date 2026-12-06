@@ -6,6 +6,8 @@ import {
   handleGradeShortAnswer,
   handleParseDocTopics,
   handleSummarize,
+  handleTestAllProviders,
+  handleTestNvidiaModels,
 } from '../../src/server/aiService';
 
 function resolveApiRoute(req: Request): string {
@@ -39,6 +41,16 @@ export default async function handler(req: Request): Promise<Response> {
         },
         { status: 200 }
       );
+    }
+
+    if (req.method === 'GET' && route === '/ai/test-nvidia') {
+      const result = await handleTestNvidiaModels();
+      return Response.json(result.body, { status: result.status });
+    }
+
+    if (req.method === 'GET' && route === '/ai/test-providers') {
+      const result = await handleTestAllProviders();
+      return Response.json(result.body, { status: result.status });
     }
 
     // Handle Battle Room REST endpoints gracefully in serverless Netlify deployments (WebSockets require Node server)

@@ -24,25 +24,26 @@ const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
 const DEFAULT_GOOGLE_MODELS = ['gemini-4-hydrogen'];
 
-const DEFAULT_NVIDIA_TEXT_MODELS = [
-  'meta/llama-3.3-70b-instruct',
-  'qwen/qwen2.5-72b-instruct',
-  'nvidia/llama-3.1-nemotron-70b-instruct',
+export const DEFAULT_NVIDIA_TEXT_MODELS = [
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+  'nvidia/nemotron-3.5-bolt-e4b',
+  'nvidia/nemotron-3-ultra-550b-a55b',
+  'nvidia/nemotron-3.5-super-vl-120b-a12b',
 ];
 
-const DEFAULT_NVIDIA_VISION_MODELS = [
-  'meta/llama-3.2-90b-vision-instruct',
-  'meta/llama-3.2-11b-vision-instruct',
+export const DEFAULT_NVIDIA_VISION_MODELS = [
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+  'nvidia/nemotron-3.5-super-vl-120b-a12b',
 ];
 
 const DEFAULT_OPENROUTER_TEXT_MODELS = [
-  'meta-llama/llama-3.3-70b-instruct:free',
   'openrouter/free',
+  'meta-llama/llama-3.3-70b-instruct',
 ];
 
 const DEFAULT_OPENROUTER_VISION_MODELS = [
-  'qwen/qwen2.5-vl-72b-instruct:free',
   'openrouter/free',
+  'qwen/qwen2.5-vl-72b-instruct',
 ];
 
 export interface UploadedFileData {
@@ -69,16 +70,20 @@ export function checkAndIncrementAiQuota(
   return { allowed: true, used: used + 1, limit };
 }
 
+function sanitizeApiKey(raw: string | undefined): string {
+  return (raw || '').trim().replace(/^['"]|['"]$/g, '').trim();
+}
+
 export function getGoogleApiKey(): string {
-  return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+  return sanitizeApiKey(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
 }
 
 export function getNvidiaNimKey(): string {
-  return (process.env.NVIDIA_NIM_API_KEY || process.env.NVIDIA_API_KEY || '').trim();
+  return sanitizeApiKey(process.env.NVIDIA_NIM_API_KEY || process.env.NVIDIA_API_KEY);
 }
 
 export function getOpenRouterKey(): string {
-  return (process.env.OPENROUTER_API_KEY || '').trim();
+  return sanitizeApiKey(process.env.OPENROUTER_API_KEY);
 }
 
 export interface ProviderAvailability {
@@ -88,11 +93,24 @@ export interface ProviderAvailability {
   hasBinaryPdf?: boolean;
 }
 
+export function getActiveNvidiaTextModel(): string {
+  return (process.env.NVIDIA_NIM_MODEL || DEFAULT_NVIDIA_TEXT_MODELS[0]).trim();
+}
+
+export function getActiveNvidiaVisionModel(): string {
+  return (process.env.NVIDIA_NIM_VISION_MODEL || DEFAULT_NVIDIA_VISION_MODELS[0]).trim();
+}
+
 export function getConfiguredProviderStatus(): {
   google: boolean;
   openRouter: boolean;
   nvidiaNim: boolean;
   priority: AiProviderName[];
+  models: {
+    google: string;
+    nvidia: string;
+    nvidiaVision: string;
+  };
 } {
   const hasGoogle = Boolean(getGoogleApiKey());
   const hasOpenRouter = Boolean(getOpenRouterKey());
@@ -106,7 +124,31 @@ export function getConfiguredProviderStatus(): {
       openrouter: hasOpenRouter,
       nvidia: hasNvidia,
     }),
+    models: {
+      google: (process.env.GEMINI_MODEL || process.env.GOOGLE_GEMINI_MODEL || DEFAULT_GOOGLE_MODELS[0]).trim(),
+      nvidia: getActiveNvidiaTextModel(),
+      nvidiaVision: getActiveNvidiaVisionModel(),
+    },
   };
+}
+
+export function isQuotaOrRateLimitError(message: string): boolean {
+  const text = (message || '').toLowerCase();
+  if (!text) return false;
+  return (
+    /\b429\b/.test(text) ||
+    text.includes('resource_exhausted') ||
+    text.includes('resource exhausted') ||
+    text.includes('quota') ||
+    text.includes('exceeded') ||
+    text.includes('rate limit') ||
+    text.includes('rate-limit') ||
+    text.includes('rate_limit') ||
+    text.includes('too many requests') ||
+    text.includes('insufficient_quota') ||
+    text.includes('billing') ||
+    text.includes('credit')
+  );
 }
 
 export function buildProviderOrder(
@@ -344,6 +386,7 @@ interface CompletionOptions {
   jsonMode: boolean;
   maxTokens?: number;
   temperature?: number;
+  timeoutMs?: number;
   imageFile?: UploadedFileData;
   pdfFile?: UploadedFileData;
   validateResponse?: (text: string) => void;
@@ -481,7 +524,7 @@ async function callOpenAiCompatibleEndpoint(params: {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(55000),
+    signal: AbortSignal.timeout(options.timeoutMs ?? 55000),
   });
 
   const rawBody = await resp.text();
@@ -497,12 +540,20 @@ async function callOpenAiCompatibleEndpoint(params: {
       errMsg = `HTTP ${resp.status} HTML gateway response`;
     } else {
       try {
-        const parsedErr = JSON.parse(rawBody) as { error?: { message?: string } | string; message?: string };
-        if (typeof parsedErr.error === 'string') errMsg = parsedErr.error;
-        else if (parsedErr.error?.message) errMsg = parsedErr.error.message;
-        else if (parsedErr.message) errMsg = parsedErr.message;
+        const parsedErr = JSON.parse(rawBody) as {
+          error?: { message?: string } | string;
+          message?: string;
+          detail?: string;
+          title?: string;
+        };
+        if (typeof parsedErr.error === 'string' && parsedErr.error) errMsg = parsedErr.error;
+        else if (typeof parsedErr.error === 'object' && parsedErr.error?.message) errMsg = parsedErr.error.message;
+        else if (parsedErr.detail) errMsg = `HTTP ${resp.status}: ${parsedErr.detail}`;
+        else if (parsedErr.message) errMsg = `HTTP ${resp.status}: ${parsedErr.message}`;
+        else if (parsedErr.title) errMsg = `HTTP ${resp.status}: ${parsedErr.title}`;
+        else if (rawBody) errMsg = `HTTP ${resp.status}: ${rawBody.slice(0, 240)}`;
       } catch {
-        if (rawBody) errMsg = rawBody.slice(0, 240);
+        if (rawBody) errMsg = `HTTP ${resp.status}: ${rawBody.slice(0, 240)}`;
       }
     }
     throw new Error(`${providerLabel} (${model}): ${errMsg}`);
@@ -603,8 +654,15 @@ export async function runAiCompletionWithFallback(
 
   const errors: string[] = [];
   const attemptedProviders: AiProviderName[] = [];
+  const triedProviders = new Set<AiProviderName>();
+  const queue: AiProviderName[] = [...providerOrder];
+  const nvidiaAllowed = hasNvidia && !(hasBinaryPdf && !needsVision);
 
-  for (const provider of providerOrder) {
+  while (queue.length > 0) {
+    const provider = queue.shift()!;
+    if (triedProviders.has(provider)) continue;
+    triedProviders.add(provider);
+
     const apiKey =
       provider === 'google' ? googleKey : provider === 'openrouter' ? openRouterKey : nvidiaKey;
     const models = getModelsForProvider(
@@ -612,6 +670,8 @@ export async function runAiCompletionWithFallback(
       needsVision || (provider === 'openrouter' && hasBinaryPdf)
     );
     attemptedProviders.push(provider);
+
+    let sawQuotaErrorOnProvider = false;
 
     for (const model of models) {
       if (provider === 'nvidia' && hasBinaryPdf && !needsVision) {
@@ -639,6 +699,9 @@ export async function runAiCompletionWithFallback(
         return { text: validated, provider, model, attemptedProviders };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
+        if (isQuotaOrRateLimitError(msg)) {
+          sawQuotaErrorOnProvider = true;
+        }
         // Retry once without response_format if OpenRouter/NVIDIA rejects json_object mode
         if (
           !overrides?.invokeProvider &&
@@ -659,16 +722,239 @@ export async function runAiCompletionWithFallback(
             const validated = assertNonEmptyValidatedAnswer(rawText, provider, model, options);
             return { text: validated, provider, model, attemptedProviders };
           } catch (retryErr) {
-            errors.push(retryErr instanceof Error ? retryErr.message : String(retryErr));
+            const retryMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+            if (isQuotaOrRateLimitError(retryMsg)) {
+              sawQuotaErrorOnProvider = true;
+            }
+            errors.push(retryMsg);
             continue;
           }
         }
         errors.push(msg);
       }
     }
+
+    // If Google or any other API returned a quota / rate-limit error, immediately retry with NVIDIA key next
+    if (sawQuotaErrorOnProvider && provider !== 'nvidia' && nvidiaAllowed && !triedProviders.has('nvidia')) {
+      const existingIdx = queue.indexOf('nvidia');
+      if (existingIdx !== -1) {
+        queue.splice(existingIdx, 1);
+      }
+      queue.unshift('nvidia');
+    }
   }
 
   throw new Error(errors[errors.length - 1] || 'All configured AI providers failed.');
+}
+
+export async function handleTestNvidiaModels(maxCandidates = 10): Promise<ApiResponsePayload> {
+  const nvidiaKey = getNvidiaNimKey();
+  if (!nvidiaKey) {
+    return {
+      status: 400,
+      body: { ok: false, error: 'NVIDIA_NIM_API_KEY is not configured in server environment.' },
+    };
+  }
+
+  let catalogModels: string[] = [];
+  let catalogError: string | undefined;
+  try {
+    const modelsResp = await fetch('https://integrate.api.nvidia.com/v1/models', {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${nvidiaKey}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (modelsResp.ok) {
+      const json = (await modelsResp.json()) as { data?: Array<{ id?: string }> };
+      catalogModels = (json.data || [])
+        .map((m) => (m?.id || '').trim())
+        .filter(Boolean);
+    } else {
+      catalogError = `HTTP ${modelsResp.status}`;
+    }
+  } catch (err) {
+    catalogError = err instanceof Error ? err.message : String(err);
+  }
+
+  const nonChatPattern = /(embed|nvclip|gliner|detector|safety|guard|topic-control|ising)/i;
+  const preferredOrder = [
+    ...getModelsForProvider('nvidia', false).filter((id) => catalogModels.length === 0 || catalogModels.includes(id)),
+    ...catalogModels.filter(
+      (id) =>
+        /(nemotron-3\.5-lightning|nemotron-3\.5-bolt|nemotron-3\.5-super|gemma-3-12b-it|gemma-3-4b-it|minimax|mistral-large|nemotron-3-ultra|kimi|glm-5)/i.test(
+          id
+        ) && !nonChatPattern.test(id)
+    ),
+    ...catalogModels.filter((id) => !nonChatPattern.test(id)),
+    ...getModelsForProvider('nvidia', false),
+  ];
+  const limit = Math.max(1, Math.min(25, Number(maxCandidates) || 10));
+  const candidates = Array.from(new Set(preferredOrder)).slice(0, limit);
+
+  const probeModel = async (model: string) => {
+    const start = Date.now();
+    try {
+      let txt: string;
+      try {
+        txt = await callOpenAiCompatibleEndpoint({
+          provider: 'nvidia',
+          url: NVIDIA_CHAT_URL,
+          apiKey: nvidiaKey,
+          model,
+          options: {
+            systemPrompt: 'Respond with a single valid JSON object only.',
+            userPrompt: 'Return strictly {"status":"ok","topic":"Pharmacokinetics"}',
+            jsonMode: true,
+            maxTokens: 120,
+            temperature: 0.1,
+            timeoutMs: 15000,
+          },
+          useResponseFormat: true,
+        });
+      } catch (rfErr) {
+        const msg = rfErr instanceof Error ? rfErr.message : String(rfErr);
+        if (/response_format|json_object|unsupported/i.test(msg)) {
+          txt = await callOpenAiCompatibleEndpoint({
+            provider: 'nvidia',
+            url: NVIDIA_CHAT_URL,
+            apiKey: nvidiaKey,
+            model,
+            options: {
+              systemPrompt: 'Respond with a single valid JSON object only.',
+              userPrompt: 'Return strictly {"status":"ok","topic":"Pharmacokinetics"}',
+              jsonMode: true,
+              maxTokens: 120,
+              temperature: 0.1,
+              timeoutMs: 15000,
+            },
+            useResponseFormat: false,
+          });
+        } else {
+          throw rfErr;
+        }
+      }
+      const parsed = extractJsonObject<{ status?: string; topic?: string }>(txt);
+      return {
+        model,
+        ok: Boolean(parsed),
+        latencyMs: Date.now() - start,
+        preview: JSON.stringify(parsed),
+      };
+    } catch (err) {
+      return {
+        model,
+        ok: false,
+        latencyMs: Date.now() - start,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  };
+
+  const results: Array<{
+    model: string;
+    ok: boolean;
+    latencyMs: number;
+    preview?: string;
+    error?: string;
+  }> = [];
+
+  for (let i = 0; i < candidates.length; i += 5) {
+    const batch = candidates.slice(i, i + 5);
+    const batchResults = await Promise.all(batch.map(probeModel));
+    results.push(...batchResults);
+  }
+
+  const working = results.filter((r) => r.ok).sort((a, b) => a.latencyMs - b.latencyMs);
+  return {
+    status: working.length > 0 ? 200 : 502,
+    body: {
+      ok: working.length > 0,
+      hasNvapiPrefix: nvidiaKey.startsWith('nvapi-'),
+      keyLength: nvidiaKey.length,
+      fastestModel: working[0]?.model || null,
+      configuredModel: getActiveNvidiaTextModel(),
+      catalogCount: catalogModels.length,
+      catalogError,
+      testedCount: results.length,
+      workingCount: working.length,
+      results,
+    },
+  };
+}
+
+export async function handleTestAllProviders(): Promise<ApiResponsePayload> {
+  const googleKey = getGoogleApiKey();
+  const openRouterKey = getOpenRouterKey();
+  const nvidiaKey = getNvidiaNimKey();
+
+  const out: Record<string, unknown> = {
+    configured: getConfiguredProviderStatus(),
+  };
+
+  if (googleKey) {
+    const start = Date.now();
+    try {
+      const text = await callGoogleGemini({
+        apiKey: googleKey,
+        model: getModelsForProvider('google', false)[0],
+        options: {
+          systemPrompt: 'Return valid JSON only.',
+          userPrompt: 'Return {"ok":true}',
+          jsonMode: true,
+          maxTokens: 64,
+          temperature: 0.1,
+        },
+      });
+      out.google = { ok: true, model: getModelsForProvider('google', false)[0], latencyMs: Date.now() - start, preview: text.slice(0, 120) };
+    } catch (err) {
+      out.google = { ok: false, model: getModelsForProvider('google', false)[0], latencyMs: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
+    }
+  } else {
+    out.google = { ok: false, error: 'Not configured' };
+  }
+
+  if (openRouterKey) {
+    const start = Date.now();
+    const orModels = getModelsForProvider('openrouter', false);
+    let orResult: Record<string, unknown> | null = null;
+    for (const orModel of orModels) {
+      try {
+        const text = await callOpenAiCompatibleEndpoint({
+          provider: 'openrouter',
+          url: OPENROUTER_CHAT_URL,
+          apiKey: openRouterKey,
+          model: orModel,
+          options: {
+            systemPrompt: 'Return valid JSON only.',
+            userPrompt: 'Return {"ok":true}',
+            jsonMode: true,
+            maxTokens: 64,
+            temperature: 0.1,
+          },
+          useResponseFormat: false,
+        });
+        orResult = { ok: true, model: orModel, latencyMs: Date.now() - start, preview: text.slice(0, 120) };
+        break;
+      } catch (err) {
+        orResult = { ok: false, model: orModel, latencyMs: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    out.openrouter = orResult || { ok: false, error: 'No OpenRouter model succeeded.' };
+  } else {
+    out.openrouter = { ok: false, error: 'Not configured' };
+  }
+
+  if (nvidiaKey) {
+    const nvTest = await handleTestNvidiaModels();
+    out.nvidia = nvTest.body;
+  } else {
+    out.nvidia = { ok: false, error: 'Not configured' };
+  }
+
+  return { status: 200, body: out };
 }
 
 async function runAiCompletion(

@@ -15,6 +15,8 @@ import {
   handleGradeShortAnswer,
   handleParseDocTopics,
   handleSummarize,
+  handleTestAllProviders,
+  handleTestNvidiaModels,
 } from './src/server/aiService';
 
 dotenv.config();
@@ -170,6 +172,25 @@ async function createServer() {
       providers: getConfiguredProviderStatus(),
       time: new Date().toISOString(),
     });
+  });
+
+  app.get('/api/ai/test-nvidia', async (req, res) => {
+    try {
+      const limit = Number(req.query.limit) || 10;
+      const result = await handleTestNvidiaModels(limit);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'NVIDIA key test failed.' });
+    }
+  });
+
+  app.get('/api/ai/test-providers', async (_req, res) => {
+    try {
+      const result = await handleTestAllProviders();
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Provider test failed.' });
+    }
   });
 
   // --- AI Quiz Generator (Google Gemini -> OpenRouter -> NVIDIA NIM backup) ---
