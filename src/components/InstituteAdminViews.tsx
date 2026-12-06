@@ -9,6 +9,7 @@ import {
   Plus,
   Printer,
   RefreshCw,
+  ShieldCheck,
   Trash2,
   Upload,
   UserCheck,
@@ -22,6 +23,7 @@ import { downloadCsvFile, exportRowsToCsv, parseStudentsCsv } from '../utils/csv
 import { downloadStudentDirectoryDocx } from '../utils/docxExport';
 import { computeAllStudentsTopicProgress } from '../utils/docTopics';
 import { detectPerformanceAlerts, formatDurationCompact } from '../utils/quizScoring';
+import type { RosterReconciliationPlan } from '../utils/rosterVerify';
 import { QRCodeBox } from './QRCodeBox';
 import type { WorkspaceTab } from './WorkspaceShell';
 
@@ -572,11 +574,23 @@ export const StudentsManagementView: React.FC = () => {
     institute,
     users,
     batches,
+    studyDocs,
+    quizzes,
     createStudentAccount,
     bulkCreateStudents,
     syncKvsrRosterToDb,
     clearAndResyncKvsrRosterToDb,
+    verifyKvsrRosterAgainstPdf,
+    reconcileKvsrRosterWithPdf,
     rosterSyncProgress,
+    lastBlockedAuthAccounts,
+    clearLastBlockedAuthAccounts,
+    hasWorkspaceToken,
+    autoWorkspaceMirror,
+    setAutoWorkspaceMirror,
+    connectGoogleWorkspaceToken,
+    syncWorkspaceParallelNow,
+    hydrateWorkspaceParallelNow,
     resetStudentPassword,
     toggleStudentDisabled,
     moveStudentBatch,
@@ -596,8 +610,32 @@ export const StudentsManagementView: React.FC = () => {
   const [recentCredentials, setRecentCredentials] = useState<UserProfile[]>([]);
   const [showIdCards, setShowIdCards] = useState<UserProfile[] | null>(null);
   const [confirmClearResync, setConfirmClearResync] = useState(false);
+  const [confirmWorkspaceSync, setConfirmWorkspaceSync] = useState(false);
+  const [workspaceAutoOption, setWorkspaceAutoOption] = useState(true);
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [blockedAuthAccounts, setBlockedAuthAccounts] = useState<string[]>([]);
+  const [verificationReport, setVerificationReport] = useState<{
+    plan: RosterReconciliationPlan;
+    sourceLabel: string;
+  } | null>(null);
+  const [verifyingPdf, setVerifyingPdf] = useState(false);
+  const [reconciling, setReconciling] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  const effectiveBlockedAuthAccounts = useMemo(
+    () => Array.from(new Set([...blockedAuthAccounts, ...lastBlockedAuthAccounts])).sort(),
+    [blockedAuthAccounts, lastBlockedAuthAccounts]
+  );
+
+  const totalKvsrStudentsCount = useMemo(() => {
+    const ids = new Set<string>();
+    for (const u of users) {
+      if (u.role === 'student' && (u.studentId || '').toUpperCase().startsWith('KVSR-2026-')) {
+        ids.add((u.studentId || '').toUpperCase());
+      }
+    }
+    return ids.size;
+  }, [users]);
 
   const students = useMemo(
     () =>
@@ -610,7 +648,9 @@ export const StudentsManagementView: React.FC = () => {
             u.fullName.toLowerCase().includes(deferredSearch.toLowerCase()) ||
             (u.studentId || '').toLowerCase().includes(deferredSearch.toLowerCase()) ||
             (u.rollNo || '').toLowerCase().includes(deferredSearch.toLowerCase())
-        ),
+        )
+        .slice()
+        .sort((a, b) => (a.studentId || '').localeCompare(b.studentId || '', undefined, { numeric: true })),
     [users, filterBatch, deferredSearch]
   );
 
@@ -689,20 +729,65 @@ export const StudentsManagementView: React.FC = () => {
     }
   };
 
-  const handleClearAndResyncKvsrRoster = async () => {
+  const handleClearAndResyncKvsrRoster = async (pdfFile?: File) => {
     setConfirmClearResync(false);
+    setVerificationReport(null);
     setBusy(true);
-    const res = await clearAndResyncKvsrRosterToDb();
+    const res = await clearAndResyncKvsrRosterToDb(pdfFile);
     setBusy(false);
     setBlockedAuthAccounts(res.blockedPersonalAuthIds);
     if (res.created > 0) {
       addToast(
         res.blockedPersonalAuthIds.length > 0 ? 'info' : 'success',
-        `Cleared ${res.cleared} old students and re-added ${res.created} students with password WELCOME123 (Pending First Login).`
+        `Cleared ${res.cleared} old students and added ${res.created} students from ${pdfFile ? pdfFile.name : 'PDF'} with password WELCOME123 (Pending First Login).`
       );
     }
     if (res.errors.length > 0) {
       addToast('error', res.errors[0]);
+    }
+  };
+
+  const handleVerifyRosterPdf = async (pdfFile?: File) => {
+    setVerifyingPdf(true);
+    const res = await verifyKvsrRosterAgainstPdf(pdfFile);
+    setVerifyingPdf(false);
+    if (res.error || !res.plan) {
+      addToast('error', res.error || 'Failed to verify PDF roster.');
+      return;
+    }
+    setVerificationReport({
+      plan: res.plan,
+      sourceLabel: res.sourceLabel || 'KVSR Official PDF',
+    });
+    if (res.plan.isExactMatch) {
+      addToast('success', `Verified ${res.plan.matchedCount}/${res.plan.totalCanonical} students match ${res.sourceLabel || 'PDF'} with zero issues.`);
+    } else {
+      addToast(
+        'info',
+        `Found ${res.plan.missing.length} missed, ${res.plan.misplaced.length} misplaced, ${res.plan.extras.length} extra student(s).`
+      );
+    }
+  };
+
+  const handleApplyRosterFixes = async () => {
+    if (!verificationReport) return;
+    setReconciling(true);
+    const res = await reconcileKvsrRosterWithPdf(verificationReport.plan);
+    setReconciling(false);
+    setBlockedAuthAccounts(res.blockedPersonalAuthIds);
+    addToast(
+      res.errors.length > 0 ? 'info' : 'success',
+      `Applied fixes: +${res.added} added, ${res.updated} updated, -${res.removed} removed.`
+    );
+    if (res.errors.length > 0) {
+      addToast('error', res.errors[0]);
+    }
+    const refreshed = await verifyKvsrRosterAgainstPdf();
+    if (refreshed.plan) {
+      setVerificationReport({
+        plan: refreshed.plan,
+        sourceLabel: refreshed.sourceLabel || verificationReport.sourceLabel,
+      });
     }
   };
 
@@ -791,9 +876,18 @@ export const StudentsManagementView: React.FC = () => {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#ba1a1a] text-white text-xs sm:text-sm font-semibold hover:bg-[#93000a] disabled:opacity-60 transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
-              <span>Clear &amp; Re-Sync (WELCOME123)</span>
+              <span>Clear &amp; Add from PDF</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => void handleVerifyRosterPdf()}
+            disabled={busy || verifyingPdf || Boolean(rosterSyncProgress?.active)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] text-xs sm:text-sm font-semibold hover:bg-[#e5eeff] disabled:opacity-60 transition-colors"
+          >
+            <ShieldCheck className="w-4 h-4 text-[#006a61] dark:text-[#6bd8cb]" />
+            <span>{verifyingPdf ? 'Checking PDF...' : 'Verify vs PDF'}</span>
+          </button>
           <label className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] text-xs sm:text-sm font-semibold cursor-pointer hover:bg-[#e5eeff]">
             <Upload className="w-4 h-4" />
             <span>Upload CSV</span>
@@ -826,15 +920,153 @@ export const StudentsManagementView: React.FC = () => {
         </div>
       </div>
 
+      {/* Parallel Google Docs & Google Sheets Mirror Controls */}
+      <div className="no-print rounded-xl border border-[#c1c8ca]/60 dark:border-[#1c4252] bg-white dark:bg-[#0d212b] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_1px_8px_rgba(0,0,0,0.03)]">
+        <div className="text-xs text-[#41484a] dark:text-[#9eb5bd] space-y-0.5">
+          <p className="font-display font-bold text-sm text-[#00242b] dark:text-[#eaf1ff]">
+            Parallel Google Docs &amp; Google Sheets Mirror
+          </p>
+          <p>
+            Mirrors roster, study notes, quizzes, and leaderboard to <strong>KVSR_HAPpy_LEARN_Docs_Mirror</strong> &amp; <strong>KVSR_HAPpy_LEARN_Fallback_DB</strong> in parallel{autoWorkspaceMirror ? ' (auto-sync active)' : ''}.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!hasWorkspaceToken ? (
+            <button
+              type="button"
+              disabled={workspaceBusy}
+              onClick={async () => {
+                setWorkspaceBusy(true);
+                const res = await connectGoogleWorkspaceToken();
+                setWorkspaceBusy(false);
+                if (!res.ok) {
+                  addToast('error', res.error || 'Could not connect Google Docs & Sheets.');
+                } else {
+                  addToast('success', 'Google Docs & Google Sheets connected for parallel sync.');
+                }
+              }}
+              className="px-3.5 py-2 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-xs font-semibold hover:bg-[#0e3a43] disabled:opacity-60"
+            >
+              {workspaceBusy ? 'Connecting...' : 'Connect Google Docs & Sheets'}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={workspaceBusy}
+                onClick={async () => {
+                  setWorkspaceBusy(true);
+                  const res = await hydrateWorkspaceParallelNow();
+                  setWorkspaceBusy(false);
+                  if (!res.ok) {
+                    addToast('info', res.error || 'No Docs/Sheets mirror found.');
+                  } else {
+                    addToast(
+                      'success',
+                      `Loaded latest snapshot in parallel (${res.fromDocs ? 'Google Docs' : ''}${res.fromDocs && res.fromSheets ? ' + ' : ''}${res.fromSheets ? 'Google Sheets' : ''}).`
+                    );
+                  }
+                }}
+                className="px-3.5 py-2 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-[#00242b] dark:text-[#eaf1ff] text-xs font-semibold hover:bg-[#e5eeff] disabled:opacity-60"
+              >
+                Read from Docs &amp; Sheets
+              </button>
+              <button
+                type="button"
+                disabled={workspaceBusy}
+                onClick={() => setConfirmWorkspaceSync(true)}
+                className="px-3.5 py-2 rounded-lg bg-[#006a61] text-white text-xs font-semibold hover:bg-[#005049] disabled:opacity-60"
+              >
+                {workspaceBusy ? 'Syncing...' : 'Sync Docs & Sheets'}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {confirmWorkspaceSync && (
+        <div role="dialog" aria-modal="true" aria-labelledby="workspace-sync-confirm-title" className="no-print rounded-xl border border-[#006a61]/35 bg-[#e6f7f5] dark:bg-[#0f2f2c] p-4 space-y-3">
+          <div className="text-xs text-[#003b36] dark:text-[#b2ece4] space-y-1">
+            <p id="workspace-sync-confirm-title" className="font-display font-bold text-sm">
+              Update Google Docs &amp; Google Sheets in parallel?
+            </p>
+            <p>
+              This will update <strong>KVSR_HAPpy_LEARN_Docs_Mirror</strong> (Google Docs) and <strong>KVSR_HAPpy_LEARN_Fallback_DB</strong> (Google Sheets) in your Google Drive with <strong>{students.length}</strong> students, <strong>{studyDocs.length}</strong> study materials, and <strong>{quizzes.length}</strong> quizzes.
+            </p>
+          </div>
+          <label className="flex items-center gap-2 text-xs text-[#003b36] dark:text-[#b2ece4] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={workspaceAutoOption}
+              onChange={(e) => setWorkspaceAutoOption(e.target.checked)}
+              className="rounded border-[#006a61]"
+            />
+            <span>Keep Google Docs &amp; Sheets auto-synced in parallel during this session to reduce rate limits</span>
+          </label>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmWorkspaceSync(false)}
+              className="px-3 py-1.5 rounded-lg bg-white/80 dark:bg-[#0d212b] text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff]"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                setConfirmWorkspaceSync(false);
+                setWorkspaceBusy(true);
+                setAutoWorkspaceMirror(workspaceAutoOption);
+                const res = await syncWorkspaceParallelNow();
+                setWorkspaceBusy(false);
+                if (res.error) {
+                  addToast('error', res.error);
+                } else {
+                  addToast(
+                    'success',
+                    `Synced in parallel (${res.docsOk ? 'Google Docs OK' : 'Docs skipped'} · ${res.sheetsOk ? 'Google Sheets OK' : 'Sheets skipped'}).`
+                  );
+                }
+              }}
+              className="px-3.5 py-1.5 rounded-lg bg-[#006a61] text-white text-xs font-semibold hover:bg-[#005049]"
+            >
+              Confirm Parallel Sync
+            </button>
+          </div>
+        </div>
+      )}
+
+      {totalKvsrStudentsCount > 0 && totalKvsrStudentsCount < 105 && !rosterSyncProgress?.active && (
+        <div role="status" className="no-print rounded-xl border border-[#006a61]/30 bg-[#e6f7f5] dark:bg-[#0f2f2c] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-[#003b36] dark:text-[#b2ece4] space-y-0.5">
+            <p className="font-display font-bold text-sm">
+              Roster currently has {totalKvsrStudentsCount} of 105 KVSR students ({105 - totalKvsrStudentsCount} remaining)
+            </p>
+            <p>
+              Click <strong>Sync Remaining</strong> to add the remaining students from the PDF without affecting already synced accounts.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleSyncKvsrRoster}
+            disabled={busy}
+            className="shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#006a61] text-white text-xs font-semibold hover:bg-[#005049] disabled:opacity-60"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Sync Remaining ({105 - totalKvsrStudentsCount})</span>
+          </button>
+        </div>
+      )}
+
       {confirmClearResync && (
         <div role="alert" className="no-print rounded-xl border border-[#ba1a1a]/30 bg-[#ffdad6] dark:bg-[#4a1216] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-[#93000a] dark:text-[#ffdad6] space-y-1">
-            <p className="font-display font-bold text-sm">Clear all existing students and re-add 105 KVSR accounts?</p>
+            <p className="font-display font-bold text-sm">Remove all existing students and add all 105 students from PDF?</p>
             <p>
-              This deletes all student profiles &amp; leaderboard rows in Firestore, sets every student to <strong>Pending First Login</strong>, and assigns default password <code className="font-mono font-bold">WELCOME123</code>.
+              This clears all current student profiles &amp; leaderboard rows in Firestore, parses every student from the PDF directory, sets <strong>Pending First Login</strong>, and assigns default password <code className="font-mono font-bold">WELCOME123</code>.
             </p>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setConfirmClearResync(false)}
@@ -842,26 +1074,159 @@ export const StudentsManagementView: React.FC = () => {
             >
               Cancel
             </button>
+            <label className="px-3 py-1.5 rounded-lg bg-white/90 dark:bg-[#102a36] text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] cursor-pointer hover:bg-white">
+              Upload Custom PDF
+              <input
+                type="file"
+                accept=".pdf,application/pdf"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void handleClearAndResyncKvsrRoster(file);
+                }}
+                className="sr-only"
+              />
+            </label>
             <button
               type="button"
-              onClick={handleClearAndResyncKvsrRoster}
+              onClick={() => void handleClearAndResyncKvsrRoster()}
               className="px-3 py-1.5 rounded-lg bg-[#ba1a1a] text-white text-xs font-semibold hover:bg-[#93000a]"
             >
-              Confirm Clear &amp; Re-Sync
+              Confirm Clear &amp; Add from Official PDF
             </button>
           </div>
         </div>
       )}
 
-      {blockedAuthAccounts.length > 0 && (
+      {verificationReport && (
+        <div className="no-print rounded-xl border border-[#006a61]/25 bg-white dark:bg-[#0d212b] p-5 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="font-display text-sm font-bold text-[#00242b] dark:text-[#eaf1ff]">
+                PDF Verification Report · {verificationReport.sourceLabel}
+              </p>
+              <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
+                Matched: <strong className="text-[#006a61] dark:text-[#6bd8cb]">{verificationReport.plan.matchedCount}/{verificationReport.plan.totalCanonical}</strong> · Missing:{' '}
+                <strong>{verificationReport.plan.missing.length}</strong> · Misplaced/Mismatch:{' '}
+                <strong>{verificationReport.plan.misplaced.length}</strong> · Extra:{' '}
+                <strong>{verificationReport.plan.extras.length}</strong>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#eff4ff] dark:bg-[#102a36] text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] cursor-pointer hover:bg-[#e5eeff]">
+                <Upload className="w-3.5 h-3.5" />
+                <span>Check Custom PDF</span>
+                <input
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (file) void handleVerifyRosterPdf(file);
+                  }}
+                  className="sr-only"
+                />
+              </label>
+              {!verificationReport.plan.isExactMatch && (
+                <button
+                  type="button"
+                  onClick={() => void handleApplyRosterFixes()}
+                  disabled={reconciling || busy || Boolean(rosterSyncProgress?.active)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#006a61] text-white text-xs font-semibold hover:bg-[#005049] disabled:opacity-60"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>{reconciling ? 'Applying Fixes...' : 'Apply Fixes (Add / Update / Remove)'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setVerificationReport(null)}
+                aria-label="Close verification report"
+                className="p-1.5 rounded-lg hover:bg-[#eff4ff] dark:hover:bg-[#102a36] text-[#41484a] dark:text-[#9eb5bd]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {verificationReport.plan.isExactMatch ? (
+            <p className="text-xs font-semibold text-[#006a61] dark:text-[#6bd8cb]">
+              All {verificationReport.plan.totalCanonical} student IDs, names, and roll numbers match the official PDF with zero missed or extra accounts.
+            </p>
+          ) : (
+            <div className="grid md:grid-cols-3 gap-3 text-xs">
+              <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3 space-y-1">
+                <p className="font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">
+                  Missed ({verificationReport.plan.missing.length})
+                </p>
+                {verificationReport.plan.missing.length === 0 ? (
+                  <p className="text-[#41484a] dark:text-[#9eb5bd]">None missing.</p>
+                ) : (
+                  <ul className="space-y-0.5 max-h-36 overflow-y-auto font-mono text-[11px]">
+                    {verificationReport.plan.missing.slice(0, 25).map((m) => (
+                      <li key={m.studentId}>{m.studentId} · {m.fullName}</li>
+                    ))}
+                    {verificationReport.plan.missing.length > 25 && (
+                      <li className="text-[#41484a] dark:text-[#9eb5bd]">+{verificationReport.plan.missing.length - 25} more</li>
+                    )}
+                  </ul>
+                )}
+              </div>
+              <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3 space-y-1">
+                <p className="font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">
+                  Misplaced / Name Diff ({verificationReport.plan.misplaced.length})
+                </p>
+                {verificationReport.plan.misplaced.length === 0 ? (
+                  <p className="text-[#41484a] dark:text-[#9eb5bd]">None misplaced.</p>
+                ) : (
+                  <ul className="space-y-0.5 max-h-36 overflow-y-auto text-[11px]">
+                    {verificationReport.plan.misplaced.slice(0, 25).map((m) => (
+                      <li key={m.current.uid}>
+                        <span className="font-mono font-semibold">{m.expected.studentId}</span>: {m.expected.fullName}
+                      </li>
+                    ))}
+                    {verificationReport.plan.misplaced.length > 25 && (
+                      <li className="text-[#41484a] dark:text-[#9eb5bd]">+{verificationReport.plan.misplaced.length - 25} more</li>
+                    )}
+                  </ul>
+                )}
+              </div>
+              <div className="rounded-lg bg-[#eff4ff] dark:bg-[#102a36] p-3 space-y-1">
+                <p className="font-display font-bold text-[#00242b] dark:text-[#eaf1ff]">
+                  Extra / Duplicate ({verificationReport.plan.extras.length})
+                </p>
+                {verificationReport.plan.extras.length === 0 ? (
+                  <p className="text-[#41484a] dark:text-[#9eb5bd]">No extra accounts.</p>
+                ) : (
+                  <ul className="space-y-0.5 max-h-36 overflow-y-auto text-[11px]">
+                    {verificationReport.plan.extras.slice(0, 25).map((e) => (
+                      <li key={e.current.uid}>
+                        <span className="font-mono font-semibold">{e.current.studentId || 'NO-ID'}</span> · {e.current.fullName}
+                      </li>
+                    ))}
+                    {verificationReport.plan.extras.length > 25 && (
+                      <li className="text-[#41484a] dark:text-[#9eb5bd]">+{verificationReport.plan.extras.length - 25} more</li>
+                    )}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {effectiveBlockedAuthAccounts.length > 0 && (
         <div role="alert" className="no-print rounded-xl border border-[#db8c00]/40 bg-[#fff8e6] dark:bg-[#3a2800] p-4 space-y-2 text-xs text-[#5d3f00] dark:text-[#ffe39f]">
           <div className="flex items-center justify-between gap-2">
             <p className="font-display font-bold text-sm">
-              {blockedAuthAccounts.length} account(s) already set a personal password in Firebase Authentication
+              {effectiveBlockedAuthAccounts.length} account(s) already set a personal password in Firebase Authentication
             </p>
             <button
               type="button"
-              onClick={() => setBlockedAuthAccounts([])}
+              onClick={() => {
+                setBlockedAuthAccounts([]);
+                clearLastBlockedAuthAccounts();
+              }}
               className="text-xs font-semibold underline"
             >
               Dismiss
@@ -880,7 +1245,7 @@ export const StudentsManagementView: React.FC = () => {
             and then click <strong>Sync 105 KVSR Roster</strong> to recreate them with <code className="font-mono font-bold">WELCOME123</code>:
           </p>
           <p className="font-mono text-[11px] break-all bg-white/60 dark:bg-black/20 rounded p-2">
-            {blockedAuthAccounts.join(', ')}
+            {effectiveBlockedAuthAccounts.join(', ')}
           </p>
         </div>
       )}

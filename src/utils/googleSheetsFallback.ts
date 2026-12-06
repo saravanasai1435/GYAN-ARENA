@@ -7,9 +7,15 @@ import type {
   DocTopic,
   UserProfile,
 } from '../types';
+import {
+  clearGoogleDocsMirrorCache,
+  readEmergencyMirrorFromGoogleDocs,
+  syncStudyMirrorToGoogleDocs,
+} from './googleDocsMirror';
 
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/documents',
   'https://www.googleapis.com/auth/drive.file',
 ] as const;
 
@@ -38,6 +44,7 @@ export function setWorkspaceAccessToken(token: string | null): void {
     cachedFallbackSpreadsheetId = null;
     cachedKnownTabTitles = new Set();
     appendedRowFingerprints.clear();
+    clearGoogleDocsMirrorCache();
   }
 }
 
@@ -542,22 +549,29 @@ async function fetchJsonWithBearer<T>(
   accessToken: string,
   init?: RequestInit
 ): Promise<{ ok: boolean; status: number; data: T | null }> {
-  const res = await fetch(url, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      ...(init?.headers || {}),
-    },
-  });
-  if (res.status === 401 || res.status === 403) {
-    return { ok: false, status: res.status, data: null };
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const res = await fetch(url, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        ...(init?.headers || {}),
+      },
+    });
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, status: res.status, data: null };
+    }
+    if ((res.status === 429 || res.status === 503) && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      continue;
+    }
+    if (!res.ok) {
+      return { ok: false, status: res.status, data: null };
+    }
+    const data = (await res.json()) as T;
+    return { ok: true, status: res.status, data };
   }
-  if (!res.ok) {
-    return { ok: false, status: res.status, data: null };
-  }
-  const data = (await res.json()) as T;
-  return { ok: true, status: res.status, data };
+  return { ok: false, status: 429, data: null };
 }
 
 async function discoverFallbackSpreadsheet(
@@ -642,7 +656,7 @@ export async function syncFastCacheToGoogleSheets(
     cachedKnownTabTitles = newTabs;
     discovered = { spreadsheetId: newId, tabTitles: newTabs };
 
-    // Populate initial tables into the freshly created spreadsheet in one batchUpdate
+    // Populate all 6 tabs into the freshly created spreadsheet in one batchUpdate
     const valueRanges = tabEntries
       .filter(([, title]) => newTabs.has(title))
       .map(([key, title]) => {
@@ -655,7 +669,7 @@ export async function syncFastCacheToGoogleSheets(
         };
       });
 
-    await fetchJsonWithBearer(
+    const batchWriteRes = await fetchJsonWithBearer(
       `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(newId)}/values:batchUpdate`,
       accessToken,
       {
@@ -666,36 +680,47 @@ export async function syncFastCacheToGoogleSheets(
         }),
       }
     );
-    return true;
+    return batchWriteRes.ok;
   }
 
-  // Non-destructive append-only sync for delta rows on existing app spreadsheet
-  for (const [key, title] of tabEntries) {
-    if (!discovered.tabTitles.has(title)) continue;
-    const allRows = tables[key].slice(1); // skip header
-    if (allRows.length === 0) continue;
-
-    let seen = appendedRowFingerprints.get(title);
-    if (!seen) {
-      // Hydrate seen fingerprints from sheet once so we don't duplicate existing rows
-      const existingRes = await fetchJsonWithBearer<{ values?: string[][] }>(
-        `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(discovered.spreadsheetId)}/values/${encodeURIComponent(title)}`,
-        accessToken
-      );
-      seen = new Set<string>();
-      for (const r of existingRes.data?.values || []) {
+  // Hydrate missing tab fingerprints in a single batchGet call to save quota
+  const uncachedTabs = tabEntries.filter(
+    ([, title]) => discovered!.tabTitles.has(title) && !appendedRowFingerprints.has(title)
+  );
+  if (uncachedTabs.length > 0) {
+    const rangesQuery = uncachedTabs
+      .map(([, title]) => `ranges=${encodeURIComponent(title)}`)
+      .join('&');
+    const batchGetRes = await fetchJsonWithBearer<{
+      valueRanges?: Array<{ values?: string[][] }>;
+    }>(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(discovered.spreadsheetId)}/values:batchGet?${rangesQuery}`,
+      accessToken
+    );
+    uncachedTabs.forEach(([, title], idx) => {
+      const seen = new Set<string>();
+      const values = batchGetRes.data?.valueRanges?.[idx]?.values || [];
+      for (const r of values) {
         if (r[0] && r[0] !== 'uid' && r[0] !== 'id' && r[0] !== 'rowKey') {
           seen.add(r.join('\u0001'));
         }
       }
       appendedRowFingerprints.set(title, seen);
-    }
+    });
+  }
 
-    const deltaRows = allRows.filter((r) => !seen!.has(r.join('\u0001')));
-    if (deltaRows.length === 0) continue;
+  // Non-destructive append-only sync for delta rows in parallel across tabs
+  const appendTasks = tabEntries.map(async ([key, title]) => {
+    if (!discovered!.tabTitles.has(title)) return true;
+    const allRows = tables[key].slice(1); // skip header
+    if (allRows.length === 0) return true;
+
+    const seen = appendedRowFingerprints.get(title) || new Set<string>();
+    const deltaRows = allRows.filter((r) => !seen.has(r.join('\u0001')));
+    if (deltaRows.length === 0) return true;
 
     const appendRes = await fetchJsonWithBearer(
-      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(discovered.spreadsheetId)}/values/${encodeURIComponent(`${title}!A1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(discovered!.spreadsheetId)}/values/${encodeURIComponent(`${title}!A1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
       accessToken,
       {
         method: 'POST',
@@ -708,9 +733,11 @@ export async function syncFastCacheToGoogleSheets(
     if (appendRes.ok) {
       recordAppendedFingerprints(title, deltaRows);
     }
-  }
+    return appendRes.ok;
+  });
 
-  return true;
+  const appendResults = await Promise.all(appendTasks);
+  return appendResults.every(Boolean);
 }
 
 export async function readEmergencyFallbackFromGoogleSheets(
@@ -749,4 +776,76 @@ export async function readEmergencyFallbackFromGoogleSheets(
   });
 
   return parseSheetTablesToDataset(tables, fallbackInstituteId, fallbackAdminUid);
+}
+
+export function mergeParallelWorkspaceData(
+  sheetsData: Omit<SheetFallbackPayload, 'instituteId' | 'instituteAdminUid'> | null,
+  docsData: Omit<SheetFallbackPayload, 'instituteId' | 'instituteAdminUid'> | null
+): Omit<SheetFallbackPayload, 'instituteId' | 'instituteAdminUid'> | null {
+  if (!sheetsData && !docsData) return null;
+  if (!sheetsData) return docsData;
+  if (!docsData) return sheetsData;
+
+  const mergeByKey = <T>(primary: T[], secondary: T[], keyFn: (item: T) => string): T[] => {
+    const map = new Map<string, T>();
+    for (const item of secondary) map.set(keyFn(item), item);
+    for (const item of primary) map.set(keyFn(item), item);
+    return Array.from(map.values());
+  };
+
+  return {
+    users: mergeByKey(docsData.users, sheetsData.users, (u) => u.uid),
+    batches: mergeByKey(sheetsData.batches, docsData.batches, (b) => b.id),
+    // Google Docs preserves unabridged study notes/excerpts without cell truncation
+    studyDocs: mergeByKey(docsData.studyDocs, sheetsData.studyDocs, (d) => d.id),
+    quizzes: mergeByKey(docsData.quizzes, sheetsData.quizzes, (q) => q.id),
+    assignments: mergeByKey(sheetsData.assignments, docsData.assignments, (a) => a.id),
+    leaderboardEntries: mergeByKey(
+      sheetsData.leaderboardEntries,
+      docsData.leaderboardEntries,
+      (l) => l.uid
+    ),
+  };
+}
+
+export async function syncWorkspaceInParallel(
+  accessToken: string,
+  payload: SheetFallbackPayload
+): Promise<{ sheetsOk: boolean; docsOk: boolean; docsSkipped?: boolean }> {
+  if (!accessToken) {
+    return { sheetsOk: false, docsOk: false };
+  }
+  const [sheetsOutcome, docsOutcome] = await Promise.allSettled([
+    syncFastCacheToGoogleSheets(accessToken, payload),
+    syncStudyMirrorToGoogleDocs(accessToken, payload),
+  ]);
+  const sheetsOk = sheetsOutcome.status === 'fulfilled' && Boolean(sheetsOutcome.value);
+  const docsOk = docsOutcome.status === 'fulfilled' && Boolean(docsOutcome.value.ok);
+  const docsSkipped = docsOutcome.status === 'fulfilled' ? docsOutcome.value.skipped : undefined;
+  return { sheetsOk, docsOk, docsSkipped };
+}
+
+export async function readWorkspaceInParallel(
+  accessToken: string,
+  fallbackInstituteId: string,
+  fallbackAdminUid: string
+): Promise<{
+  data: Omit<SheetFallbackPayload, 'instituteId' | 'instituteAdminUid'> | null;
+  fromSheets: boolean;
+  fromDocs: boolean;
+}> {
+  if (!accessToken) {
+    return { data: null, fromSheets: false, fromDocs: false };
+  }
+  const [sheetsOutcome, docsOutcome] = await Promise.allSettled([
+    readEmergencyFallbackFromGoogleSheets(accessToken, fallbackInstituteId, fallbackAdminUid),
+    readEmergencyMirrorFromGoogleDocs(accessToken, fallbackInstituteId, fallbackAdminUid),
+  ]);
+  const sheetsData = sheetsOutcome.status === 'fulfilled' ? sheetsOutcome.value : null;
+  const docsData = docsOutcome.status === 'fulfilled' ? docsOutcome.value : null;
+  return {
+    data: mergeParallelWorkspaceData(sheetsData, docsData),
+    fromSheets: Boolean(sheetsData),
+    fromDocs: Boolean(docsData),
+  };
 }

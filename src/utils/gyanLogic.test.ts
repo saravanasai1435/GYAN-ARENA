@@ -32,6 +32,11 @@ import {
 import { scheduleNextLeitnerBox, getDueFlashcards } from './leitner';
 import { parseStudentsCsv, exportRowsToCsv } from './csvAndExport';
 import { buildStudentDirectoryDocxBytes } from './docxExport';
+import {
+  csvRowsToCanonicalRoster,
+  parseRosterFromPdfText,
+  planRosterReconciliation,
+} from './rosterVerify';
 import { createEmptyWorkspaceData } from '../data/seedData';
 import {
   buildProviderOrder,
@@ -96,10 +101,20 @@ import {
 } from './fastCache';
 import {
   getWorkspaceAccessToken,
+  mergeParallelWorkspaceData,
   parseSheetTablesToDataset,
   serializeDatasetToSheetTables,
   setWorkspaceAccessToken,
+  syncWorkspaceInParallel,
+  WORKSPACE_SCOPES,
 } from './googleSheetsFallback';
+import {
+  buildGoogleDocMirrorText,
+  clearGoogleDocsMirrorCache,
+  extractPlainTextFromGoogleDocJson,
+  getGoogleDocBodyEndIndex,
+  parseGoogleDocMirrorText,
+} from './googleDocsMirror';
 import type { Attempt, AttemptAnswer, Batch, Flashcard, LeaderboardEntry, Quiz, StudyDoc, UserProfile } from '../types';
 
 test('generateStudentId formats INSTCODE-YYYY-0001 cleanly', () => {
@@ -2179,6 +2194,383 @@ test('DOCX exporter builds a valid Word document with all 105 KVSR student names
   assert.ok(staticExtracted.value.includes('KVSR-2026-0001'));
   assert.ok(staticExtracted.value.includes('KVSR-2026-0105'));
 });
+
+test('KVSR roster verification against both bundled PDFs finds 105 exact matches and 0 discrepancies', async () => {
+  const { extractText } = await import('unpdf');
+  const csvPath = path.resolve(process.cwd(), 'public/assets/aistudio/KVSR-student-credentials_3113ac7a.csv');
+  const csvRows = csvRowsToCanonicalRoster(parseStudentsCsv(fs.readFileSync(csvPath, 'utf8')));
+  assert.equal(csvRows.length, 105);
+
+  const directoryPdfPath = path.resolve(process.cwd(), 'public/assets/aistudio/KVSR-student-names-and-ids_c8de3067.pdf');
+  const dirExtracted = await extractText(new Uint8Array(fs.readFileSync(directoryPdfPath)), { mergePages: true });
+  const dirRoster = parseRosterFromPdfText(dirExtracted.text);
+  assert.equal(dirRoster.length, 105);
+  assert.equal(dirRoster[0].studentId, 'KVSR-2026-0001');
+  assert.equal(dirRoster[0].fullName, 'ALLADA CHANDRA KRANTHI NAIDU');
+  assert.equal(dirRoster[104].studentId, 'KVSR-2026-0105');
+  assert.equal(dirRoster[104].fullName, 'YELUBANDI BHAVYA SUDHA SAHITHI');
+
+  const dirMockUsers = dirRoster.map((entry, idx) => ({
+    uid: `u_dir_${idx + 1}`,
+    instituteId: 'inst_kvsr_2026',
+    instituteAdminUid: 'admin_1',
+    role: 'student' as const,
+    fullName: entry.fullName,
+    studentId: entry.studentId,
+    rollNo: csvRows[idx].rollNo,
+    batchIds: ['b1'],
+    onboardingComplete: false,
+    disabled: false,
+    xp: 0,
+    level: 1,
+    streak: 0,
+    badges: [],
+    preferredLanguage: 'en',
+    createdAt: '2026-01-01T00:00:00Z',
+  }));
+  const dirPlan = planRosterReconciliation(dirMockUsers, csvRows);
+  assert.equal(dirPlan.isExactMatch, true);
+  assert.equal(dirPlan.matchedCount, 105);
+  assert.equal(dirPlan.missing.length, 0);
+  assert.equal(dirPlan.misplaced.length, 0);
+  assert.equal(dirPlan.extras.length, 0);
+
+  const admPdfPath = path.resolve(process.cwd(), 'public/assets/aistudio/IB_Pharm_2026-27_Student_List_1acfdfd5.pdf');
+  const admExtracted = await extractText(new Uint8Array(fs.readFileSync(admPdfPath)), { mergePages: true });
+  const admRoster = parseRosterFromPdfText(admExtracted.text);
+  assert.equal(admRoster.length, 105);
+  const admMockUsers = admRoster.map((entry, idx) => ({
+    uid: `u_adm_${idx + 1}`,
+    instituteId: 'inst_kvsr_2026',
+    instituteAdminUid: 'admin_1',
+    role: 'student' as const,
+    fullName: entry.fullName,
+    studentId: entry.studentId,
+    rollNo: entry.rollNo,
+    batchIds: ['b1'],
+    onboardingComplete: false,
+    disabled: false,
+    xp: 0,
+    level: 1,
+    streak: 0,
+    badges: [],
+    preferredLanguage: 'en',
+    createdAt: '2026-01-01T00:00:00Z',
+  }));
+  const admPlan = planRosterReconciliation(admMockUsers, csvRows);
+  assert.equal(admPlan.isExactMatch, true);
+  assert.equal(admPlan.matchedCount, 105);
+});
+
+test('planRosterReconciliation flags missing, misplaced, duplicate, and extra students accurately', () => {
+  const canonical = [
+    { fullName: 'ALICE ONE', studentId: 'KVSR-2026-0001', rollNo: 'Y26BPH140001 (Adm 2377)', batchName: 'Batch 1' },
+    { fullName: 'BOB TWO', studentId: 'KVSR-2026-0002', rollNo: 'Y26BPH140002 (Adm 2378)', batchName: 'Batch 1' },
+    { fullName: 'CAROL THREE', studentId: 'KVSR-2026-0003', rollNo: 'Y26BPH140003 (Adm 2379)', batchName: 'Batch 1' },
+  ];
+
+  const existing = [
+    {
+      uid: 'u1',
+      instituteId: 'inst',
+      instituteAdminUid: 'admin_1',
+      role: 'student' as const,
+      fullName: 'ALICE WRONG NAME',
+      studentId: 'KVSR-2026-0001',
+      rollNo: 'Y26BPH140099',
+      batchIds: ['b1'],
+      onboardingComplete: false,
+      disabled: false,
+      xp: 0,
+      level: 1,
+      streak: 0,
+      badges: [],
+      preferredLanguage: 'en',
+      createdAt: '',
+    },
+    {
+      uid: 'u2',
+      instituteId: 'inst',
+      instituteAdminUid: 'admin_1',
+      role: 'student' as const,
+      fullName: 'BOB TWO',
+      studentId: 'KVSR-2026-0002',
+      rollNo: 'Y26BPH140002 (Adm 2378)',
+      batchIds: ['b1'],
+      onboardingComplete: true,
+      disabled: false,
+      xp: 10,
+      level: 1,
+      streak: 1,
+      badges: [],
+      preferredLanguage: 'en',
+      createdAt: '',
+    },
+    {
+      uid: 'u2_dup',
+      instituteId: 'inst',
+      instituteAdminUid: 'admin_1',
+      role: 'student' as const,
+      fullName: 'BOB TWO',
+      studentId: 'KVSR-2026-0002',
+      rollNo: 'Y26BPH140002 (Adm 2378)',
+      batchIds: ['b1'],
+      onboardingComplete: false,
+      disabled: false,
+      xp: 0,
+      level: 1,
+      streak: 0,
+      badges: [],
+      preferredLanguage: 'en',
+      createdAt: '',
+    },
+    {
+      uid: 'u_extra',
+      instituteId: 'inst',
+      instituteAdminUid: 'admin_1',
+      role: 'student' as const,
+      fullName: 'EXTRA STUDENT',
+      studentId: 'KVSR-2026-9999',
+      rollNo: '9999',
+      batchIds: ['b1'],
+      onboardingComplete: false,
+      disabled: false,
+      xp: 0,
+      level: 1,
+      streak: 0,
+      badges: [],
+      preferredLanguage: 'en',
+      createdAt: '',
+    },
+  ];
+
+  const plan = planRosterReconciliation(existing, canonical);
+  assert.equal(plan.isExactMatch, false);
+  assert.equal(plan.matchedCount, 1);
+  assert.deepEqual(plan.missing.map((m) => m.studentId), ['KVSR-2026-0003']);
+  assert.deepEqual(plan.misplaced.map((m) => m.expected.studentId), ['KVSR-2026-0001']);
+  assert.deepEqual(plan.extras.map((e) => e.current.uid).sort(), ['u2_dup', 'u_extra']);
+});
+
+test('WORKSPACE_SCOPES includes Google Docs, Sheets, and Drive file scopes and Google Docs mirror round-trips cleanly', () => {
+  assert.equal(WORKSPACE_SCOPES.includes('https://www.googleapis.com/auth/documents'), true);
+  assert.equal(WORKSPACE_SCOPES.includes('https://www.googleapis.com/auth/spreadsheets'), true);
+  assert.equal(WORKSPACE_SCOPES.includes('https://www.googleapis.com/auth/drive.file'), true);
+
+  const payload = {
+    instituteId: 'inst_kvsr_2026',
+    instituteAdminUid: 'admin_1',
+    users: [
+      {
+        uid: 'u1',
+        instituteId: 'inst_kvsr_2026',
+        instituteAdminUid: 'admin_1',
+        role: 'student' as const,
+        fullName: 'ALLADA CHANDRA KRANTHI NAIDU',
+        studentId: 'KVSR-2026-0001',
+        rollNo: 'Y26BPH140001 (Adm 2377)',
+        batchIds: ['b1'],
+        onboardingComplete: false,
+        disabled: false,
+        xp: 0,
+        streak: 0,
+        badges: [],
+        defaultPassword: 'WELCOME123',
+        email: 'secret@example.com',
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    ],
+    batches: [
+      {
+        id: 'b1',
+        instituteId: 'inst_kvsr_2026',
+        instituteAdminUid: 'admin_1',
+        name: 'I B.Pharm (2026-27)',
+        subjects: ['HAP'],
+        chapters: ['Unit 1'],
+        teacherIds: ['t1'],
+        studentIds: ['u1'],
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    ],
+    studyDocs: [
+      {
+        id: 'doc_1',
+        instituteId: 'inst_kvsr_2026',
+        instituteAdminUid: 'admin_1',
+        uploadedBy: 'admin_1',
+        uploadedByName: 'KVSR Faculty',
+        title: 'Unit 1 Notes',
+        fileName: 'unit1.pdf',
+        fileType: 'application/pdf',
+        subject: 'HAP',
+        chapter: 'Introduction',
+        batchIds: ['b1'],
+        published: true,
+        topics: [
+          {
+            id: 't1',
+            title: 'Homeostasis',
+            difficulty: 'Medium' as const,
+            readMinutes: 20,
+            quizMinutes: 10,
+            order: 1,
+            summary: 'Full unabridged notes',
+            keyPoints: ['Feedback loops'],
+            sourceExcerpt: 'X'.repeat(600),
+          },
+        ],
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    ],
+    quizzes: [],
+    assignments: [],
+    leaderboardEntries: [],
+  };
+
+  const docText = buildGoogleDocMirrorText(payload);
+  assert.ok(docText.includes('KVSR-2026-0001 | ALLADA CHANDRA KRANTHI NAIDU'));
+  assert.equal(docText.includes('WELCOME123'), false);
+  assert.equal(docText.includes('secret@example.com'), false);
+
+  const fakeDocJson = {
+    body: {
+      content: [
+        { endIndex: 1 },
+        { endIndex: docText.length + 1, paragraph: { elements: [{ textRun: { content: docText } }] } },
+      ],
+    },
+  };
+  assert.equal(getGoogleDocBodyEndIndex(fakeDocJson), docText.length + 1);
+  const extracted = extractPlainTextFromGoogleDocJson(fakeDocJson);
+  const parsed = parseGoogleDocMirrorText(extracted, 'inst_kvsr_2026', 'admin_1');
+  assert.ok(parsed);
+  assert.equal(parsed?.users.length, 1);
+  assert.equal(parsed?.users[0].studentId, 'KVSR-2026-0001');
+  assert.equal(parsed?.studyDocs[0].topics[0].sourceExcerpt.length, 600);
+});
+
+test('mergeParallelWorkspaceData & syncWorkspaceInParallel coordinate Docs and Sheets concurrently with fingerprint skip', async () => {
+  clearGoogleDocsMirrorCache();
+  setWorkspaceAccessToken(null);
+
+  const sheetsSubset = {
+    users: [],
+    batches: [
+      {
+        id: 'b_sheet',
+        instituteId: 'inst',
+        instituteAdminUid: 'admin',
+        name: 'Batch From Sheet',
+        subjects: [],
+        chapters: [],
+        teacherIds: [],
+        studentIds: [],
+        createdAt: '',
+      },
+    ],
+    studyDocs: [],
+    quizzes: [],
+    assignments: [],
+    leaderboardEntries: [],
+  };
+  const docsSubset = {
+    users: [
+      {
+        uid: 'u_doc',
+        instituteId: 'inst',
+        instituteAdminUid: 'admin',
+        role: 'student' as const,
+        fullName: 'Doc Student',
+        studentId: 'KVSR-2026-0001',
+        batchIds: ['b_sheet'],
+        onboardingComplete: false,
+        disabled: false,
+        xp: 0,
+        streak: 0,
+        badges: [],
+        createdAt: '',
+      },
+    ],
+    batches: [],
+    studyDocs: [],
+    quizzes: [],
+    assignments: [],
+    leaderboardEntries: [],
+  };
+  const merged = mergeParallelWorkspaceData(sheetsSubset, docsSubset);
+  assert.ok(merged);
+  assert.equal(merged?.batches.length, 1);
+  assert.equal(merged?.users.length, 1);
+  assert.equal(merged?.users[0].studentId, 'KVSR-2026-0001');
+
+  const originalFetch = globalThis.fetch;
+  const hitUrls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    hitUrls.push(url);
+    if (url.includes('drive/v3/files')) {
+      return new Response(JSON.stringify({ files: [] }), { status: 200 });
+    }
+    if (url === 'https://sheets.googleapis.com/v4/spreadsheets') {
+      return new Response(
+        JSON.stringify({
+          spreadsheetId: 'sheet_123',
+          sheets: [
+            { properties: { title: 'Roster' } },
+            { properties: { title: 'Batches' } },
+            { properties: { title: 'CurriculumTopics' } },
+            { properties: { title: 'Quizzes' } },
+            { properties: { title: 'Assignments' } },
+            { properties: { title: 'Leaderboard' } },
+          ],
+        }),
+        { status: 200 }
+      );
+    }
+    if (url.includes('values:batchUpdate')) {
+      return new Response(JSON.stringify({}), { status: 200 });
+    }
+    if (url === 'https://docs.googleapis.com/v1/documents') {
+      return new Response(JSON.stringify({ documentId: 'doc_123' }), { status: 200 });
+    }
+    if (url.includes('docs.googleapis.com/v1/documents/doc_123?fields')) {
+      return new Response(JSON.stringify({ body: { content: [{ endIndex: 1 }] } }), { status: 200 });
+    }
+    if (url.includes('docs.googleapis.com/v1/documents/doc_123:batchUpdate')) {
+      return new Response(JSON.stringify({}), { status: 200 });
+    }
+    return new Response(JSON.stringify({}), { status: 200 });
+  }) as typeof fetch;
+
+  try {
+    const payload = {
+      instituteId: 'inst',
+      instituteAdminUid: 'admin',
+      users: docsSubset.users,
+      batches: sheetsSubset.batches,
+      studyDocs: [],
+      quizzes: [],
+      assignments: [],
+      leaderboardEntries: [],
+    };
+    const res1 = await syncWorkspaceInParallel('mock_token', payload);
+    assert.equal(res1.sheetsOk, true);
+    assert.equal(res1.docsOk, true);
+    assert.ok(hitUrls.some((u) => u.includes('sheets.googleapis.com')));
+    assert.ok(hitUrls.some((u) => u.includes('docs.googleapis.com')));
+
+    // Second call with identical data skips Docs API write via fingerprint deduplication
+    const res2 = await syncWorkspaceInParallel('mock_token', payload);
+    assert.equal(res2.docsOk, true);
+    assert.equal(res2.docsSkipped, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+    setWorkspaceAccessToken(null);
+  }
+});
+
+
 
 
 

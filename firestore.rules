@@ -25,7 +25,7 @@ service cloud.firestore {
 
     function isBootstrapAdmin() {
       return isSignedIn() &&
-        request.auth.token.email == 'chundurusaravanasai34@gmail.com' &&
+        request.auth.token.email in ['chundurusaravanasai34@gmail.com', 'chnb137@gmail.com'] &&
         request.auth.token.email_verified == true;
     }
 
@@ -441,10 +441,11 @@ service cloud.firestore {
 
     match /staffInvites/{inviteId} {
       allow get: if isSignedIn() && isValidId(inviteId) && (
+        isBootstrapAdmin() ||
         existing().instituteAdminUid == request.auth.uid ||
         (request.auth.token.email_verified == true && existing().email == request.auth.token.email)
       );
-      allow list: if isSignedIn() && resource.data.instituteAdminUid == request.auth.uid;
+      allow list: if isSignedIn() && (isBootstrapAdmin() || resource.data.instituteAdminUid == request.auth.uid);
       allow create: if isSignedIn() && isValidId(inviteId) && isValidStaffInvite(incoming()) &&
         isInstituteAdmin(incoming().instituteId) && incoming().id == inviteId;
       allow update: if false;
@@ -456,13 +457,13 @@ service cloud.firestore {
 
     match /institutes/{instituteId} {
       allow get: if isSignedIn() && isValidId(instituteId) &&
-        (existing().adminUid == request.auth.uid || (hasUserDoc() && userDoc().instituteId == instituteId));
-      allow list: if isSignedIn() && resource.data.adminUid == request.auth.uid;
+        (isBootstrapAdmin() || existing().adminUid == request.auth.uid || (hasUserDoc() && userDoc().instituteId == instituteId));
+      allow list: if isSignedIn() && (isBootstrapAdmin() || resource.data.adminUid == request.auth.uid);
       allow create: if isSignedIn() && isValidId(instituteId) && isValidInstitute(incoming()) &&
         incoming().adminUid == request.auth.uid && incoming().id == instituteId &&
         (isBootstrapAdmin() || isAdminDoc());
       allow update: if isSignedIn() && isValidId(instituteId) && isValidInstitute(incoming()) &&
-        existing().adminUid == request.auth.uid &&
+        (existing().adminUid == request.auth.uid || isBootstrapAdmin()) &&
         incoming().adminUid == existing().adminUid &&
         incoming().id == existing().id &&
         incoming().createdAt == existing().createdAt &&
@@ -472,17 +473,19 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (
+        isBootstrapAdmin() ||
         request.auth.uid == userId ||
         existing().instituteAdminUid == request.auth.uid ||
         (existing().teacherIds is list && request.auth.uid in existing().teacherIds)
       );
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.uid == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
         request.auth.uid in resource.data.teacherIds
       );
       allow create: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && incoming().uid == userId && (
-        (incoming().role == 'admin' && request.auth.uid == userId && incoming().instituteAdminUid == request.auth.uid && (isBootstrapAdmin() || isAdminDoc())) ||
+        (incoming().role == 'admin' && request.auth.uid == userId && (incoming().instituteAdminUid == request.auth.uid || isBootstrapAdmin()) && (isBootstrapAdmin() || isAdminDoc())) ||
         (incoming().role in ['teacher', 'student'] && isStaffInInstitute(incoming().instituteId)) ||
         (incoming().role == 'teacher' && request.auth.uid == userId && request.auth.token.email_verified == true &&
           'inviteId' in incoming() &&
@@ -513,6 +516,7 @@ service cloud.firestore {
 
       match /private/{docId} {
         allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (
+          isBootstrapAdmin() ||
           request.auth.uid == userId ||
           existing().instituteAdminUid == request.auth.uid
         );
@@ -528,10 +532,12 @@ service cloud.firestore {
 
     match /batches/{batchId} {
       allow get: if isSignedIn() && isValidId(batchId) && (
+        isBootstrapAdmin() ||
         existing().instituteAdminUid == request.auth.uid ||
         (hasUserDoc() && userDoc().instituteId == existing().instituteId)
       );
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.instituteAdminUid == request.auth.uid ||
         request.auth.uid in resource.data.teacherIds ||
         request.auth.uid in resource.data.studentIds
@@ -549,6 +555,7 @@ service cloud.firestore {
 
     match /quizzes/{quizId} {
       allow get: if isSignedIn() && isValidId(quizId) && (
+        isBootstrapAdmin() ||
         existing().ownerId == request.auth.uid ||
         existing().instituteAdminUid == request.auth.uid ||
         (existing().visibility == 'public_link' && hasUserDoc() && userDoc().instituteId == existing().instituteId) ||
@@ -556,6 +563,7 @@ service cloud.firestore {
         (existing().visibility == 'students' && existing().allowedStudentIds is list && request.auth.uid in existing().allowedStudentIds)
       );
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.ownerId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
         resource.data.visibility == 'public_link' ||
@@ -578,11 +586,13 @@ service cloud.firestore {
 
     match /attempts/{attemptId} {
       allow get: if isSignedIn() && isValidId(attemptId) && (
+        isBootstrapAdmin() ||
         existing().userId == request.auth.uid ||
         existing().instituteAdminUid == request.auth.uid ||
         (existing().teacherIds is list && request.auth.uid in existing().teacherIds)
       );
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.userId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
         request.auth.uid in resource.data.teacherIds
@@ -607,11 +617,13 @@ service cloud.firestore {
 
     match /chapterStats/{statId} {
       allow get: if isSignedIn() && isValidId(statId) && (
+        isBootstrapAdmin() ||
         existing().userId == request.auth.uid ||
         existing().instituteAdminUid == request.auth.uid ||
         (existing().teacherIds is list && request.auth.uid in existing().teacherIds)
       );
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.userId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
         request.auth.uid in resource.data.teacherIds
@@ -624,8 +636,9 @@ service cloud.firestore {
 
     match /assignments/{assignmentId} {
       allow get: if isSignedIn() && isValidId(assignmentId) &&
-        hasUserDoc() && userDoc().instituteId == existing().instituteId;
+        (isBootstrapAdmin() || (hasUserDoc() && userDoc().instituteId == existing().instituteId));
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.createdBy == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
         request.auth.uid in resource.data.teacherIds ||
@@ -645,11 +658,13 @@ service cloud.firestore {
 
     match /submissions/{submissionId} {
       allow get: if isSignedIn() && isValidId(submissionId) && (
+        isBootstrapAdmin() ||
         existing().userId == request.auth.uid ||
         existing().instituteAdminUid == request.auth.uid ||
         (existing().teacherIds is list && request.auth.uid in existing().teacherIds)
       );
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.userId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
         request.auth.uid in resource.data.teacherIds
@@ -678,8 +693,9 @@ service cloud.firestore {
 
     match /rooms/{roomId} {
       allow get: if isSignedIn() && isValidId(roomId) &&
-        hasUserDoc() && userDoc().instituteId == existing().instituteId;
+        (isBootstrapAdmin() || (hasUserDoc() && userDoc().instituteId == existing().instituteId));
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.hostId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid
       );
@@ -720,8 +736,9 @@ service cloud.firestore {
 
     match /shares/{shareId} {
       allow get: if isSignedIn() && isValidId(shareId) &&
-        hasUserDoc() && userDoc().instituteId == existing().instituteId;
+        (isBootstrapAdmin() || (hasUserDoc() && userDoc().instituteId == existing().instituteId));
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.ownerId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid
       );
@@ -738,8 +755,9 @@ service cloud.firestore {
 
     match /announcements/{announcementId} {
       allow get: if isSignedIn() && isValidId(announcementId) &&
-        hasUserDoc() && userDoc().instituteId == existing().instituteId;
+        (isBootstrapAdmin() || (hasUserDoc() && userDoc().instituteId == existing().instituteId));
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.authorId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
         request.auth.uid in resource.data.teacherIds ||
@@ -760,6 +778,7 @@ service cloud.firestore {
     match /questionBank/{questionId} {
       allow get: if isSignedIn() && isValidId(questionId) && isStaffInInstitute(existing().instituteId);
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.authorId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid
       );
@@ -791,7 +810,7 @@ service cloud.firestore {
 
     match /auditLogs/{logId} {
       allow get: if isSignedIn() && isValidId(logId) && isInstituteAdmin(existing().instituteId);
-      allow list: if isSignedIn() && resource.data.instituteAdminUid == request.auth.uid;
+      allow list: if isSignedIn() && (isBootstrapAdmin() || resource.data.instituteAdminUid == request.auth.uid);
       allow create: if isSignedIn() && isValidId(logId) && isValidAuditLog(incoming()) &&
         isStaffInInstitute(incoming().instituteId) && incoming().actorId == request.auth.uid && incoming().id == logId;
       allow update, delete: if false;
@@ -817,6 +836,7 @@ service cloud.firestore {
         userDoc().instituteId == existing().instituteId &&
         (existing().published == true || isStaffInInstitute(existing().instituteId));
       allow list: if isSignedIn() && (
+        isBootstrapAdmin() ||
         resource.data.uploadedBy == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
         request.auth.uid in resource.data.teacherIds ||

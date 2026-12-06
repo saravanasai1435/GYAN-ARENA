@@ -54,3 +54,9 @@ test('firestore.rules allow list rules support static array-contains query evalu
   assert.equal(rules.includes('request.auth.uid in resource.data.targetStudentIds'), true);
   assert.equal(rules.includes('request.auth.uid in resource.data.teacherIds'), true);
 });
+
+test('firestore.rules authorizes both College Admin emails with email_verified guard', () => {
+  assert.equal(rules.includes("'chundurusaravanasai34@gmail.com'"), true);
+  assert.equal(rules.includes("'chnb137@gmail.com'"), true);
+  assert.equal(rules.includes('request.auth.token.email_verified == true'), true);
+});
