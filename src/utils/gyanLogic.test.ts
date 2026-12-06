@@ -42,6 +42,7 @@ import {
   buildProviderOrder,
   extractJsonObject,
   normalizeQuestionType,
+  runAiCompletionWithFallback,
   validateGeneratedQuestions,
 } from '../server/aiService';
 import {
@@ -643,11 +644,31 @@ test('NVIDIA NIM & OpenRouter AI helpers extract JSON, route providers, and vali
   assert.equal(parsed.title, 'HAP Quiz');
   assert.equal(parsed.ok, true);
 
-  assert.deepEqual(buildProviderOrder('nvidia,openrouter', true, true, false), ['nvidia', 'openrouter']);
-  assert.deepEqual(buildProviderOrder('openrouter,nvidia', true, true, false), ['openrouter', 'nvidia']);
-  assert.deepEqual(buildProviderOrder('nvidia,openrouter', true, true, true), ['openrouter', 'nvidia']);
-  assert.deepEqual(buildProviderOrder(undefined, false, true, false), ['openrouter']);
-  assert.deepEqual(buildProviderOrder(undefined, false, false, false), []);
+  assert.deepEqual(
+    buildProviderOrder(undefined, { google: true, openrouter: true, nvidia: true }),
+    ['google', 'openrouter', 'nvidia']
+  );
+  assert.deepEqual(
+    buildProviderOrder('openrouter,nvidia,google', { google: true, openrouter: true, nvidia: true }),
+    ['openrouter', 'nvidia', 'google']
+  );
+  assert.deepEqual(
+    buildProviderOrder('google,openrouter,nvidia', {
+      google: true,
+      openrouter: true,
+      nvidia: true,
+      hasBinaryPdf: true,
+    }),
+    ['google', 'openrouter']
+  );
+  assert.deepEqual(
+    buildProviderOrder(undefined, { google: false, openrouter: true, nvidia: true }),
+    ['openrouter', 'nvidia']
+  );
+  assert.deepEqual(
+    buildProviderOrder(undefined, { google: false, openrouter: false, nvidia: false }),
+    []
+  );
 
   assert.equal(normalizeQuestionType('Integer', 'MCQ'), 'Integers');
   assert.equal(normalizeQuestionType('Multiple Choice', 'MCQ'), 'MCQ');
@@ -2569,6 +2590,72 @@ test('mergeParallelWorkspaceData & syncWorkspaceInParallel coordinate Docs and S
     setWorkspaceAccessToken(null);
   }
 });
+
+test('AI completion routes Google first, switches to OpenRouter on error/empty answer, then falls back to NVIDIA backup', async () => {
+  const keys = { google: 'g_test', openrouter: 'or_test', nvidia: 'nv_test' };
+
+  // 1. Google succeeds -> OpenRouter & NVIDIA are never called
+  const calls1: string[] = [];
+  const res1 = await runAiCompletionWithFallback(
+    { systemPrompt: 'sys', userPrompt: 'hi', jsonMode: false },
+    {
+      keys,
+      invokeProvider: async ({ provider }) => {
+        calls1.push(provider);
+        if (provider === 'google') return 'Google answer works';
+        throw new Error('Should not reach backup');
+      },
+    }
+  );
+  assert.equal(res1.provider, 'google');
+  assert.equal(res1.text, 'Google answer works');
+  assert.deepEqual(calls1, ['google']);
+
+  // 2. Google errors -> switches to OpenRouter -> succeeds without calling NVIDIA
+  const calls2: string[] = [];
+  const res2 = await runAiCompletionWithFallback(
+    { systemPrompt: 'sys', userPrompt: 'hi', jsonMode: false },
+    {
+      keys,
+      invokeProvider: async ({ provider }) => {
+        calls2.push(provider);
+        if (provider === 'google') throw new Error('429 RESOURCE_EXHAUSTED');
+        if (provider === 'openrouter') return 'OpenRouter backup answer';
+        throw new Error('Should not reach nvidia');
+      },
+    }
+  );
+  assert.equal(res2.provider, 'openrouter');
+  assert.equal(res2.text, 'OpenRouter backup answer');
+  assert.deepEqual(calls2, ['google', 'openrouter']);
+
+  // 3. Google returns empty/no answer AND OpenRouter returns empty/invalid JSON -> falls back to NVIDIA backup
+  const calls3: string[] = [];
+  const res3 = await runAiCompletionWithFallback(
+    {
+      systemPrompt: 'sys',
+      userPrompt: 'quiz json',
+      jsonMode: true,
+      validateResponse: (txt) => {
+        const parsed = extractJsonObject<{ questions?: unknown[] }>(txt);
+        if (!parsed.questions?.length) throw new Error('No questions');
+      },
+    },
+    {
+      keys,
+      invokeProvider: async ({ provider }) => {
+        calls3.push(provider);
+        if (provider === 'google') return '<think>thinking only</think>   ';
+        if (provider === 'openrouter') return '{"questions":[]}';
+        return '{"questions":[{"question":"Q1"}]}';
+      },
+    }
+  );
+  assert.equal(res3.provider, 'nvidia');
+  assert.deepEqual(res3.attemptedProviders, ['google', 'openrouter', 'nvidia']);
+  assert.ok(calls3.includes('google') && calls3.includes('openrouter') && calls3.includes('nvidia'));
+});
+
 
 
 

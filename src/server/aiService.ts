@@ -1,3 +1,4 @@
+import { GoogleGenAI } from '@google/genai';
 import type { DocTopic, QuestionStage, QuizParams, QuizQuestion } from '../types';
 import { normalizeParsedTopics } from '../utils/docTopics';
 import {
@@ -6,7 +7,7 @@ import {
   normalizeIntegerAnswer,
 } from '../utils/quizScoring';
 
-export type AiProviderName = 'nvidia' | 'openrouter';
+export type AiProviderName = 'google' | 'openrouter' | 'nvidia';
 
 export const ALLOWED_UPLOAD_MIME_TYPES = new Set([
   'application/pdf',
@@ -20,6 +21,8 @@ export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
 const NVIDIA_CHAT_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
+
+const DEFAULT_GOOGLE_MODELS = ['gemini-4-hydrogen'];
 
 const DEFAULT_NVIDIA_TEXT_MODELS = [
   'meta/llama-3.3-70b-instruct',
@@ -66,6 +69,10 @@ export function checkAndIncrementAiQuota(
   return { allowed: true, used: used + 1, limit };
 }
 
+export function getGoogleApiKey(): string {
+  return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+}
+
 export function getNvidiaNimKey(): string {
   return (process.env.NVIDIA_NIM_API_KEY || process.env.NVIDIA_API_KEY || '').trim();
 }
@@ -74,41 +81,59 @@ export function getOpenRouterKey(): string {
   return (process.env.OPENROUTER_API_KEY || '').trim();
 }
 
+export interface ProviderAvailability {
+  google: boolean;
+  openrouter: boolean;
+  nvidia: boolean;
+  hasBinaryPdf?: boolean;
+}
+
 export function getConfiguredProviderStatus(): {
-  nvidiaNim: boolean;
+  google: boolean;
   openRouter: boolean;
+  nvidiaNim: boolean;
   priority: AiProviderName[];
 } {
-  const hasNvidia = Boolean(getNvidiaNimKey());
+  const hasGoogle = Boolean(getGoogleApiKey());
   const hasOpenRouter = Boolean(getOpenRouterKey());
+  const hasNvidia = Boolean(getNvidiaNimKey());
   return {
-    nvidiaNim: hasNvidia,
+    google: hasGoogle,
     openRouter: hasOpenRouter,
-    priority: buildProviderOrder(process.env.AI_PROVIDER_PRIORITY, hasNvidia, hasOpenRouter, false),
+    nvidiaNim: hasNvidia,
+    priority: buildProviderOrder(process.env.AI_PROVIDER_PRIORITY, {
+      google: hasGoogle,
+      openrouter: hasOpenRouter,
+      nvidia: hasNvidia,
+    }),
   };
 }
 
 export function buildProviderOrder(
   priorityEnv: string | undefined,
-  hasNvidia: boolean,
-  hasOpenRouter: boolean,
-  preferOpenRouterForBinaryPdf: boolean
+  availability: ProviderAvailability
 ): AiProviderName[] {
-  const raw = (priorityEnv || 'nvidia,openrouter')
+  const raw = (priorityEnv || 'google,openrouter,nvidia')
     .split(',')
     .map((s) => s.trim().toLowerCase())
-    .filter((s): s is AiProviderName => s === 'nvidia' || s === 'openrouter');
+    .filter((s): s is AiProviderName => s === 'google' || s === 'openrouter' || s === 'nvidia');
 
   const unique: AiProviderName[] = [];
-  for (const p of [...raw, 'nvidia' as AiProviderName, 'openrouter' as AiProviderName]) {
+  for (const p of [
+    ...raw,
+    'google' as AiProviderName,
+    'openrouter' as AiProviderName,
+    'nvidia' as AiProviderName,
+  ]) {
     if (!unique.includes(p)) unique.push(p);
   }
 
-  const available = unique.filter((p) => (p === 'nvidia' ? hasNvidia : hasOpenRouter));
-  if (preferOpenRouterForBinaryPdf && available.includes('openrouter')) {
-    return ['openrouter', ...available.filter((p) => p !== 'openrouter')];
-  }
-  return available;
+  return unique.filter((p) => {
+    if (p === 'google') return availability.google;
+    if (p === 'openrouter') return availability.openrouter;
+    if (availability.hasBinaryPdf) return false;
+    return availability.nvidia;
+  });
 }
 
 export function extractJsonObject<T = Record<string, unknown>>(rawText: string): T {
@@ -321,10 +346,72 @@ interface CompletionOptions {
   temperature?: number;
   imageFile?: UploadedFileData;
   pdfFile?: UploadedFileData;
+  validateResponse?: (text: string) => void;
+}
+
+function getProviderLabel(provider: AiProviderName): string {
+  if (provider === 'google') return 'Google Gemini';
+  if (provider === 'openrouter') return 'OpenRouter';
+  return 'NVIDIA NIM';
+}
+
+function cleanModelAnswer(rawText: string): string {
+  return (rawText || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+}
+
+async function callGoogleGemini(params: {
+  apiKey: string;
+  model: string;
+  options: CompletionOptions;
+}): Promise<string> {
+  const { apiKey, model, options } = params;
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+
+  const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
+  if (options.imageFile?.base64 && options.imageFile.mimeType.startsWith('image/')) {
+    parts.push({
+      inlineData: {
+        mimeType: options.imageFile.mimeType,
+        data: options.imageFile.base64,
+      },
+    });
+  }
+  if (options.pdfFile?.base64 && options.pdfFile.mimeType === 'application/pdf') {
+    parts.push({
+      inlineData: {
+        mimeType: options.pdfFile.mimeType,
+        data: options.pdfFile.base64,
+      },
+    });
+  }
+  parts.push({ text: options.userPrompt });
+
+  const response = await ai.models.generateContent({
+    model,
+    contents: parts.length === 1 ? options.userPrompt : { parts },
+    config: {
+      systemInstruction: options.systemPrompt,
+      ...(options.jsonMode ? { responseMimeType: 'application/json' } : {}),
+      abortSignal: AbortSignal.timeout(55000),
+    },
+  });
+
+  const text = cleanModelAnswer(response.text ?? '');
+  if (!text) {
+    throw new Error(`Google Gemini (${model}): Empty completion (no answer).`);
+  }
+  return text;
 }
 
 async function callOpenAiCompatibleEndpoint(params: {
-  provider: AiProviderName;
+  provider: Exclude<AiProviderName, 'google'>;
   url: string;
   apiKey: string;
   model: string;
@@ -332,6 +419,7 @@ async function callOpenAiCompatibleEndpoint(params: {
   useResponseFormat: boolean;
 }): Promise<string> {
   const { provider, url, apiKey, model, options, useResponseFormat } = params;
+  const providerLabel = getProviderLabel(provider);
 
   const contentParts: OpenAiContentPart[] = [{ type: 'text', text: options.userPrompt }];
   if (options.imageFile?.base64 && options.imageFile.mimeType.startsWith('image/')) {
@@ -417,13 +505,11 @@ async function callOpenAiCompatibleEndpoint(params: {
         if (rawBody) errMsg = rawBody.slice(0, 240);
       }
     }
-    throw new Error(`${provider === 'nvidia' ? 'NVIDIA NIM' : 'OpenRouter'} (${model}): ${errMsg}`);
+    throw new Error(`${providerLabel} (${model}): ${errMsg}`);
   }
 
   if (isHtmlBody) {
-    throw new Error(
-      `${provider === 'nvidia' ? 'NVIDIA NIM' : 'OpenRouter'} (${model}): Upstream endpoint returned HTML instead of JSON.`
-    );
+    throw new Error(`${providerLabel} (${model}): Upstream endpoint returned HTML instead of JSON.`);
   }
 
   let data: {
@@ -434,20 +520,27 @@ async function callOpenAiCompatibleEndpoint(params: {
       choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }>;
     };
   } catch {
-    throw new Error(
-      `${provider === 'nvidia' ? 'NVIDIA NIM' : 'OpenRouter'} (${model}): Invalid JSON payload from provider.`
-    );
+    throw new Error(`${providerLabel} (${model}): Invalid JSON payload from provider.`);
   }
 
   const content = data.choices?.[0]?.message?.content;
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) {
-    return content.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('\n');
+  let text = '';
+  if (typeof content === 'string') {
+    text = cleanModelAnswer(content);
+  } else if (Array.isArray(content)) {
+    text = cleanModelAnswer(content.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('\n'));
   }
-  throw new Error(`${provider === 'nvidia' ? 'NVIDIA NIM' : 'OpenRouter'} (${model}): Empty completion.`);
+  if (!text) {
+    throw new Error(`${providerLabel} (${model}): Empty completion (no answer).`);
+  }
+  return text;
 }
 
 function getModelsForProvider(provider: AiProviderName, hasImageOrPdf: boolean): string[] {
+  if (provider === 'google') {
+    const custom = process.env.GEMINI_MODEL || process.env.GOOGLE_GEMINI_MODEL;
+    return Array.from(new Set([custom, ...DEFAULT_GOOGLE_MODELS].filter((m): m is string => Boolean(m && m.trim()))));
+  }
   if (provider === 'nvidia') {
     const custom = hasImageOrPdf ? process.env.NVIDIA_NIM_VISION_MODEL : process.env.NVIDIA_NIM_MODEL;
     const defaults = hasImageOrPdf ? DEFAULT_NVIDIA_VISION_MODELS : DEFAULT_NVIDIA_TEXT_MODELS;
@@ -458,57 +551,104 @@ function getModelsForProvider(provider: AiProviderName, hasImageOrPdf: boolean):
   return Array.from(new Set([custom, ...defaults].filter((m): m is string => Boolean(m && m.trim()))));
 }
 
-async function runAiCompletion(
-  options: CompletionOptions
-): Promise<{ text: string; provider: AiProviderName; model: string }> {
-  const nvidiaKey = getNvidiaNimKey();
-  const openRouterKey = getOpenRouterKey();
-  const hasNvidia = Boolean(nvidiaKey);
-  const hasOpenRouter = Boolean(openRouterKey);
+function assertNonEmptyValidatedAnswer(text: string, provider: AiProviderName, model: string, options: CompletionOptions): string {
+  const cleaned = cleanModelAnswer(text);
+  if (!cleaned) {
+    throw new Error(`${getProviderLabel(provider)} (${model}): Empty response (no answer).`);
+  }
+  if (options.jsonMode) {
+    // Throws if JSON cannot be extracted cleanly, triggering provider fallback
+    extractJsonObject(cleaned);
+  }
+  if (options.validateResponse) {
+    options.validateResponse(cleaned);
+  }
+  return cleaned;
+}
 
-  if (!hasNvidia && !hasOpenRouter) {
+export async function runAiCompletionWithFallback(
+  options: CompletionOptions,
+  overrides?: {
+    keys?: Partial<Record<AiProviderName, string>>;
+    priorityEnv?: string;
+    invokeProvider?: (params: {
+      provider: AiProviderName;
+      apiKey: string;
+      model: string;
+      options: CompletionOptions;
+    }) => Promise<string>;
+  }
+): Promise<{ text: string; provider: AiProviderName; model: string; attemptedProviders: AiProviderName[] }> {
+  const googleKey = (overrides?.keys?.google ?? getGoogleApiKey()).trim();
+  const openRouterKey = (overrides?.keys?.openrouter ?? getOpenRouterKey()).trim();
+  const nvidiaKey = (overrides?.keys?.nvidia ?? getNvidiaNimKey()).trim();
+  const hasGoogle = Boolean(googleKey);
+  const hasOpenRouter = Boolean(openRouterKey);
+  const hasNvidia = Boolean(nvidiaKey);
+
+  if (!hasGoogle && !hasOpenRouter && !hasNvidia) {
     throw new Error(
-      'No AI provider key configured. Set NVIDIA_NIM_API_KEY and/or OPENROUTER_API_KEY in your environment variables.'
+      'No AI provider key configured. Set GEMINI_API_KEY, OPENROUTER_API_KEY, or NVIDIA_NIM_API_KEY in your environment variables.'
     );
   }
 
   const needsVision = Boolean(options.imageFile?.base64);
   const hasBinaryPdf = Boolean(options.pdfFile?.base64);
-  const providerOrder = buildProviderOrder(
-    process.env.AI_PROVIDER_PRIORITY,
-    hasNvidia,
-    hasOpenRouter,
-    hasBinaryPdf
-  );
+  const providerOrder = buildProviderOrder(overrides?.priorityEnv ?? process.env.AI_PROVIDER_PRIORITY, {
+    google: hasGoogle,
+    openrouter: hasOpenRouter,
+    nvidia: hasNvidia,
+    hasBinaryPdf: hasBinaryPdf && !needsVision,
+  });
 
   const errors: string[] = [];
+  const attemptedProviders: AiProviderName[] = [];
 
   for (const provider of providerOrder) {
-    const apiKey = provider === 'nvidia' ? nvidiaKey : openRouterKey;
-    const url = provider === 'nvidia' ? NVIDIA_CHAT_URL : OPENROUTER_CHAT_URL;
-    const models = getModelsForProvider(provider, needsVision || (provider === 'openrouter' && hasBinaryPdf));
+    const apiKey =
+      provider === 'google' ? googleKey : provider === 'openrouter' ? openRouterKey : nvidiaKey;
+    const models = getModelsForProvider(
+      provider,
+      needsVision || (provider === 'openrouter' && hasBinaryPdf)
+    );
+    attemptedProviders.push(provider);
 
     for (const model of models) {
-      // Skip NVIDIA if binary PDF had zero extracted text and no image
       if (provider === 'nvidia' && hasBinaryPdf && !needsVision) {
         continue;
       }
+
       try {
-        const text = await callOpenAiCompatibleEndpoint({
-          provider,
-          url,
-          apiKey,
-          model,
-          options,
-          useResponseFormat: options.jsonMode,
-        });
-        return { text, provider, model };
+        let rawText: string;
+        if (overrides?.invokeProvider) {
+          rawText = await overrides.invokeProvider({ provider, apiKey, model, options });
+        } else if (provider === 'google') {
+          rawText = await callGoogleGemini({ apiKey, model, options });
+        } else {
+          const url = provider === 'nvidia' ? NVIDIA_CHAT_URL : OPENROUTER_CHAT_URL;
+          rawText = await callOpenAiCompatibleEndpoint({
+            provider,
+            url,
+            apiKey,
+            model,
+            options,
+            useResponseFormat: options.jsonMode,
+          });
+        }
+        const validated = assertNonEmptyValidatedAnswer(rawText, provider, model, options);
+        return { text: validated, provider, model, attemptedProviders };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        // Retry once without response_format if the chosen model rejects json_object mode
-        if (options.jsonMode && /response_format|json_object|unsupported/i.test(msg)) {
+        // Retry once without response_format if OpenRouter/NVIDIA rejects json_object mode
+        if (
+          !overrides?.invokeProvider &&
+          provider !== 'google' &&
+          options.jsonMode &&
+          /response_format|json_object|unsupported/i.test(msg)
+        ) {
           try {
-            const text = await callOpenAiCompatibleEndpoint({
+            const url = provider === 'nvidia' ? NVIDIA_CHAT_URL : OPENROUTER_CHAT_URL;
+            const rawText = await callOpenAiCompatibleEndpoint({
               provider,
               url,
               apiKey,
@@ -516,7 +656,8 @@ async function runAiCompletion(
               options,
               useResponseFormat: false,
             });
-            return { text, provider, model };
+            const validated = assertNonEmptyValidatedAnswer(rawText, provider, model, options);
+            return { text: validated, provider, model, attemptedProviders };
           } catch (retryErr) {
             errors.push(retryErr instanceof Error ? retryErr.message : String(retryErr));
             continue;
@@ -528,6 +669,13 @@ async function runAiCompletion(
   }
 
   throw new Error(errors[errors.length - 1] || 'All configured AI providers failed.');
+}
+
+async function runAiCompletion(
+  options: CompletionOptions
+): Promise<{ text: string; provider: AiProviderName; model: string }> {
+  const result = await runAiCompletionWithFallback(options);
+  return { text: result.text, provider: result.provider, model: result.model };
 }
 
 async function prepareStudyInputs(
@@ -555,13 +703,13 @@ async function prepareStudyInputs(
       const extracted = await extractPdfTextFromBase64(fileData.base64);
       if (extracted.length >= 40) {
         combinedText = combinedText ? `${combinedText}\n\n${extracted}` : extracted;
-      } else if (getOpenRouterKey()) {
+      } else if (getGoogleApiKey() || getOpenRouterKey()) {
         pdfFile = fileData;
       } else {
         return {
           combinedText: '',
           error:
-            'Could not extract selectable text from this PDF. Upload a page image (PNG/JPG), paste the text, or configure OPENROUTER_API_KEY for PDF parsing.',
+            'Could not extract selectable text from this PDF. Upload a page image (PNG/JPG), paste the text, or configure GEMINI_API_KEY / OPENROUTER_API_KEY for PDF parsing.',
         };
       }
     }
@@ -731,6 +879,13 @@ ${prepared.combinedText.slice(0, 30000)}`;
         temperature: attempt === 0 ? temp : 0.25,
         imageFile: prepared.imageFile,
         pdfFile: prepared.pdfFile,
+        validateResponse: (text) => {
+          const candidate = extractJsonObject<{ questions?: unknown }>(text);
+          const check = validateGeneratedQuestions(candidate.questions, params);
+          if (!check || check.length === 0) {
+            throw new Error('Generated questions failed schema validation (no usable questions).');
+          }
+        },
       });
       const parsed = extractJsonObject<{ title?: string; questions?: unknown }>(completion.text);
       const validated = validateGeneratedQuestions(parsed.questions, params);
@@ -824,6 +979,14 @@ ${prepared.combinedText.slice(0, 75000)}`;
         temperature: 0.2,
         imageFile: prepared.imageFile,
         pdfFile: prepared.pdfFile,
+        validateResponse: (text) => {
+          const candidate = extractJsonObject<{ chapter?: string; topics?: unknown }>(text);
+          const candidateChapter = candidate.chapter?.trim() || chapter?.trim() || 'Core Unit';
+          const candidateTopics = normalizeParsedTopics(candidate.topics, docPrefix, candidateChapter);
+          if (candidateTopics.length === 0) {
+            throw new Error('No valid topics could be extracted.');
+          }
+        },
       });
       const parsed = extractJsonObject<{
         title?: string;
@@ -920,6 +1083,12 @@ ${prepared.combinedText.slice(0, 25000)}`,
       temperature: 0.3,
       imageFile: prepared.imageFile,
       pdfFile: prepared.pdfFile,
+      validateResponse: (text) => {
+        const candidate = extractJsonObject<{ summary?: string; keyPoints?: string[] }>(text);
+        if (!candidate.summary?.trim() && (!Array.isArray(candidate.keyPoints) || candidate.keyPoints.length === 0)) {
+          throw new Error('Empty summary returned (no answer).');
+        }
+      },
     });
     const parsed = extractJsonObject<{
       summary?: string;

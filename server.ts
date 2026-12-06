@@ -172,7 +172,7 @@ async function createServer() {
     });
   });
 
-  // --- AI Quiz Generator (NVIDIA NIM + OpenRouter) ---
+  // --- AI Quiz Generator (Google Gemini -> OpenRouter -> NVIDIA NIM backup) ---
   app.post('/api/ai/generate-quiz', async (req, res) => {
     try {
       const result = await handleGenerateQuiz(req.body);

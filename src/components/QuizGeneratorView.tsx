@@ -165,7 +165,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
       return;
     }
 
-    // PDF or Image: send base64 to server NVIDIA NIM / OpenRouter pipeline
+    // PDF or Image: send base64 to server Google Gemini / OpenRouter / NVIDIA pipeline
     const reader = new FileReader();
     reader.onload = () => {
       const result = String(reader.result || '');
