@@ -116,6 +116,15 @@ import {
   getGoogleDocBodyEndIndex,
   parseGoogleDocMirrorText,
 } from './googleDocsMirror';
+import {
+  BOOTSTRAP_ADMIN_EMAILS,
+  PREAUTHORIZED_TEACHER_EMAILS,
+  emailToStaffInviteId,
+  formatTeacherDisplayName,
+  isBootstrapAdminEmail,
+  isPreauthorizedTeacherEmail,
+  resolveGoogleStaffRoleChoice,
+} from './staffAuth';
 import type { Attempt, AttemptAnswer, Batch, Flashcard, LeaderboardEntry, Quiz, StudyDoc, UserProfile } from '../types';
 
 test('generateStudentId formats INSTCODE-YYYY-0001 cleanly', () => {
@@ -2655,6 +2664,87 @@ test('AI completion routes Google first, switches to OpenRouter on error/empty a
   assert.deepEqual(res3.attemptedProviders, ['google', 'openrouter', 'nvidia']);
   assert.ok(calls3.includes('google') && calls3.includes('openrouter') && calls3.includes('nvidia'));
 });
+
+test('Pre-authorized teachers (smeeravali27@gmail.com & chnb137@gmail.com) resolve Google Auth roles accurately', () => {
+  assert.equal(PREAUTHORIZED_TEACHER_EMAILS.includes('smeeravali27@gmail.com'), true);
+  assert.equal(PREAUTHORIZED_TEACHER_EMAILS.includes('chnb137@gmail.com'), true);
+  assert.equal(BOOTSTRAP_ADMIN_EMAILS.includes('chnb137@gmail.com'), true);
+
+  assert.equal(isPreauthorizedTeacherEmail('  Smeeravali27@Gmail.com '), true);
+  assert.equal(isPreauthorizedTeacherEmail('CHNB137@gmail.com'), true);
+  assert.equal(isBootstrapAdminEmail('chnb137@gmail.com'), true);
+  assert.equal(isBootstrapAdminEmail('smeeravali27@gmail.com'), false);
+
+  // smeeravali27@gmail.com provisions directly as teacher on first Google login
+  assert.deepEqual(
+    resolveGoogleStaffRoleChoice({
+      email: 'smeeravali27@gmail.com',
+      expectedRole: 'teacher',
+      existingRole: null,
+    }),
+    { allowed: true, action: 'create_teacher', resolvedRole: 'teacher' }
+  );
+  // Attempting College Admin with a teacher-only pre-authorized account guides user to Faculty / Teacher tab
+  const wrongTab = resolveGoogleStaffRoleChoice({
+    email: 'smeeravali27@gmail.com',
+    expectedRole: 'admin',
+    existingRole: null,
+  });
+  assert.equal(wrongTab.allowed, false);
+  assert.ok(wrongTab.error?.includes('Faculty / Teacher'));
+
+  // chnb137@gmail.com supports both Teacher and College Admin Google Sign-In and switching between them
+  assert.deepEqual(
+    resolveGoogleStaffRoleChoice({
+      email: 'chnb137@gmail.com',
+      expectedRole: 'teacher',
+      existingRole: null,
+    }),
+    { allowed: true, action: 'create_teacher', resolvedRole: 'teacher' }
+  );
+  assert.deepEqual(
+    resolveGoogleStaffRoleChoice({
+      email: 'chnb137@gmail.com',
+      expectedRole: 'teacher',
+      existingRole: 'admin',
+    }),
+    { allowed: true, action: 'switch_to_teacher', resolvedRole: 'teacher' }
+  );
+  assert.deepEqual(
+    resolveGoogleStaffRoleChoice({
+      email: 'chnb137@gmail.com',
+      expectedRole: 'admin',
+      existingRole: 'teacher',
+    }),
+    { allowed: true, action: 'switch_to_admin', resolvedRole: 'admin' }
+  );
+
+  // Uninvited unknown email is blocked cleanly unless invited via staffInvites
+  assert.equal(
+    resolveGoogleStaffRoleChoice({
+      email: 'random@example.com',
+      expectedRole: 'teacher',
+      existingRole: null,
+      hasStaffInvite: false,
+    }).allowed,
+    false
+  );
+  assert.deepEqual(
+    resolveGoogleStaffRoleChoice({
+      email: 'invited.faculty@kvsr.edu',
+      expectedRole: 'teacher',
+      existingRole: null,
+      hasStaffInvite: true,
+    }),
+    { allowed: true, action: 'create_teacher', resolvedRole: 'teacher' }
+  );
+
+  assert.equal(formatTeacherDisplayName('smeeravali27@gmail.com', null), 'smeeravali27');
+  assert.equal(formatTeacherDisplayName('smeeravali27@gmail.com', 'Dr. S. Meeravali'), 'Dr. S. Meeravali');
+  assert.ok(emailToStaffInviteId('Smeeravali27@Gmail.com').startsWith('inv_'));
+  assert.equal(emailToStaffInviteId('Smeeravali27@Gmail.com'), emailToStaffInviteId('smeeravali27@gmail.com'));
+});
+
 
 
 

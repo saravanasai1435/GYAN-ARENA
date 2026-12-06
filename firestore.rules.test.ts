@@ -60,3 +60,11 @@ test('firestore.rules authorizes both College Admin emails with email_verified g
   assert.equal(rules.includes("'chnb137@gmail.com'"), true);
   assert.equal(rules.includes('request.auth.token.email_verified == true'), true);
 });
+
+test('firestore.rules pre-authorizes smeeravali27@gmail.com and chnb137@gmail.com as Google Auth teachers', () => {
+  assert.equal(rules.includes('function isPreauthorizedTeacher()'), true);
+  assert.equal(rules.includes("'smeeravali27@gmail.com'"), true);
+  assert.equal(rules.includes("'chnb137@gmail.com'"), true);
+  assert.equal(rules.includes("incoming().role == 'teacher' && request.auth.uid == userId && isPreauthorizedTeacher()"), true);
+  assert.equal(rules.includes("userDoc().role == 'teacher'"), true);
+});

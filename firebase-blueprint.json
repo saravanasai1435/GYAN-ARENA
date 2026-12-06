@@ -464,6 +464,10 @@
     "/leaderboard/{entryId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Public global leaderboard standings ranked by quiz and battle room XP."
+    },
+    "/staffInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "Admin-issued or pre-authorized faculty invites for Google Sign-In provisioning."
     }
   }
 }

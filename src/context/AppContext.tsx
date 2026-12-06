@@ -98,6 +98,13 @@ import {
   type CanonicalRosterEntry,
   type RosterReconciliationPlan,
 } from '../utils/rosterVerify';
+import {
+  emailToStaffInviteId,
+  formatTeacherDisplayName,
+  isBootstrapAdminEmail,
+  isPreauthorizedTeacherEmail,
+  resolveGoogleStaffRoleChoice,
+} from '../utils/staffAuth';
 
 export interface ToastMessage {
   id: string;
@@ -105,7 +112,7 @@ export interface ToastMessage {
   text: string;
 }
 
-interface StaffInviteDoc {
+export interface StaffInviteDoc {
   id: string;
   email: string;
   fullName: string;
@@ -139,6 +146,7 @@ interface AppContextValue {
   bookmarks: BookmarkItem[];
   studyDocs: StudyDoc[];
   leaderboardEntries: LeaderboardEntry[];
+  staffInvites: StaffInviteDoc[];
   toasts: ToastMessage[];
   showTour: boolean;
   dismissTour: () => void;
@@ -219,7 +227,7 @@ interface AppContextValue {
   createTeacherAccount: (payload: {
     fullName: string;
     email: string;
-    password: string;
+    password?: string;
     batchIds: string[];
   }) => Promise<{ teacher?: UserProfile; error?: string; warning?: string }>;
   createBatch: (payload: { name: string; subjects: string[]; chapters: string[]; teacherIds: string[] }) => Promise<Batch>;
@@ -269,10 +277,6 @@ export const KVSR_ROSTER_CSV_URL = '/assets/aistudio/KVSR-student-credentials_31
 export const KVSR_ROSTER_PDF_URL = '/assets/aistudio/KVSR-student-names-and-ids_c8de3067.pdf';
 
 const THEME_STORAGE_KEY = 'kvsr_happy_learn_theme';
-const BOOTSTRAP_ADMIN_EMAILS = new Set([
-  'chundurusaravanasai34@gmail.com',
-  'chnb137@gmail.com',
-]);
 const MAIN_INSTITUTE_ID = KVSR_INSTITUTE_DEFAULTS.id;
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -302,15 +306,6 @@ function stripUserPii(user: UserProfile): Record<string, unknown> {
     ...publicFields
   } = user;
   return stripUndefinedDeep(publicFields);
-}
-
-function emailToInviteId(email: string): string {
-  const clean = email.trim().toLowerCase();
-  let hex = '';
-  for (let i = 0; i < clean.length; i += 1) {
-    hex += clean.charCodeAt(i).toString(16).padStart(2, '0');
-  }
-  return `inv_${hex.slice(0, 120)}`;
 }
 
 function getNextStudentSequence(users: UserProfile[]): number {
@@ -381,6 +376,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [showTour, setShowTour] = useState(false);
   const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
+  const [staffInvites, setStaffInvites] = useState<StaffInviteDoc[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [rosterSyncProgress, setRosterSyncProgress] = useState<{
     active: boolean;
@@ -442,7 +438,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!snap.exists()) {
       return { profile: null, institute: null };
     }
-    const profile = snap.data() as UserProfile;
+    const rawProfile = snap.data() as UserProfile;
+    const authEmail = fbUser.email && !fbUser.email.endsWith('@student.gyanmetric.local') ? fbUser.email.toLowerCase() : undefined;
+    const profile: UserProfile = authEmail && !rawProfile.email ? { ...rawProfile, email: authEmail } : rawProfile;
     let inst: Institute | null = null;
     try {
       const instSnap = await getDoc(doc(db, 'institutes', profile.instituteId));
@@ -469,6 +467,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCurrentUserId(null);
         setData(createEmptyWorkspaceData());
         setLeaderboardEntries([]);
+        setStaffInvites([]);
         setAuthReady(true);
         return;
       }
@@ -729,7 +728,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     if (me.role === 'admin') {
       const adminScopeUid = me.instituteAdminUid || me.uid;
-      const isBootstrap = BOOTSTRAP_ADMIN_EMAILS.has((me.email || '').toLowerCase());
+      const isBootstrap = isBootstrapAdminEmail(me.email);
       listenCollection<UserProfile>(
         'users',
         isBootstrap
@@ -738,8 +737,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         (items) => {
           firestoreUsersLoadedRef.current = true;
           setFirestoreUsersReady(true);
-          setData((p) => ({ ...p, users: items }));
+          setData((p) => {
+            const prevEmailByUid = new Map<string, string>();
+            for (const existingUser of p.users) {
+              if (existingUser.email) prevEmailByUid.set(existingUser.uid, existingUser.email);
+            }
+            const nextUsers = items.map((u) =>
+              !u.email && prevEmailByUid.has(u.uid) ? { ...u, email: prevEmailByUid.get(u.uid) } : u
+            );
+            return { ...p, users: nextUsers };
+          });
+          // Hydrate teacher email addresses from /private/pii so Admin Faculty Directory shows live Google emails
+          const missingTeacherEmails = items.filter((u) => u.role === 'teacher' && !u.email).slice(0, 20);
+          if (missingTeacherEmails.length > 0) {
+            Promise.all(
+              missingTeacherEmails.map(async (t) => {
+                try {
+                  const piiSnap = await getDoc(doc(db, 'users', t.uid, 'private', 'pii'));
+                  const email = piiSnap.exists() ? (piiSnap.data() as { email?: string }).email : undefined;
+                  return email ? { uid: t.uid, email } : null;
+                } catch {
+                  return null;
+                }
+              })
+            )
+              .then((resolved) => {
+                const emailMap = new Map<string, string>();
+                for (const item of resolved) {
+                  if (item?.email) emailMap.set(item.uid, item.email);
+                }
+                if (emailMap.size === 0) return;
+                setData((p) => ({
+                  ...p,
+                  users: p.users.map((u) => (emailMap.has(u.uid) ? { ...u, email: emailMap.get(u.uid) } : u)),
+                }));
+              })
+              .catch(() => {});
+          }
         }
+      );
+      listenCollection<StaffInviteDoc>(
+        'staffInvites',
+        query(collection(db, 'staffInvites'), where('instituteAdminUid', '==', adminScopeUid)),
+        (items) => setStaffInvites(items)
       );
       listenCollection<Batch>(
         'batches',
@@ -792,35 +832,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         (items) => setData((p) => ({ ...p, notifications: items }))
       );
     } else if (me.role === 'teacher') {
-      // Keep teacher's own profile + assigned students merged
+      const userBuckets = new Map<string, UserProfile[]>();
+      const emitTeacherUsers = () => {
+        setData((p) => {
+          const map = new Map<string, UserProfile>();
+          const selfFromState = p.users.find((u) => u.uid === me.uid) ?? me;
+          map.set(selfFromState.uid, selfFromState);
+          for (const list of userBuckets.values()) {
+            for (const u of list) {
+              const prevU = map.get(u.uid);
+              map.set(u.uid, prevU?.email && !u.email ? { ...u, email: prevU.email } : u);
+            }
+          }
+          return { ...p, users: Array.from(map.values()) };
+        });
+      };
+
       unsubs.push(
         onSnapshot(doc(db, 'users', me.uid), (snap) => {
           if (snap.exists()) {
             const selfProfile = snap.data() as UserProfile;
-            setData((p) => ({
-              ...p,
-              users: p.users.some((u) => u.uid === selfProfile.uid)
-                ? p.users.map((u) => (u.uid === selfProfile.uid ? selfProfile : u))
-                : [selfProfile, ...p.users],
-            }));
+            userBuckets.set('self', [
+              me.email && !selfProfile.email ? { ...selfProfile, email: me.email } : selfProfile,
+            ]);
+            emitTeacherUsers();
           }
         })
       );
-      listenCollection<UserProfile>(
-        'users',
-        query(collection(db, 'users'), where('teacherIds', 'array-contains', me.uid)),
-        (students) =>
-          setData((p) => {
-            const self = p.users.find((u) => u.uid === me.uid) ?? me;
-            const map = new Map<string, UserProfile>();
-            map.set(self.uid, self);
-            for (const s of students) map.set(s.uid, s);
-            return { ...p, users: Array.from(map.values()) };
-          })
-      );
-      listenCollection<Batch>(
+      for (const entry of [
+        { key: 'assigned', q: query(collection(db, 'users'), where('teacherIds', 'array-contains', me.uid)) },
+        { key: 'inst_students', q: query(collection(db, 'users'), where('instituteId', '==', me.instituteId), where('role', '==', 'student')) },
+        { key: 'inst_teachers', q: query(collection(db, 'users'), where('instituteId', '==', me.instituteId), where('role', '==', 'teacher')) },
+      ]) {
+        unsubs.push(
+          onSnapshot(
+            entry.q,
+            (snap) => {
+              userBuckets.set(entry.key, snap.docs.map((d) => d.data() as UserProfile));
+              firestoreUsersLoadedRef.current = true;
+              setFirestoreUsersReady(true);
+              emitTeacherUsers();
+            },
+            (err) => {
+              console.error(`Firestore listener error on users (${entry.key}):`, err);
+            }
+          )
+        );
+      }
+
+      listenMergedCollection<Batch>(
         'batches',
-        query(collection(db, 'batches'), where('teacherIds', 'array-contains', me.uid)),
+        [
+          { key: 'assigned', q: query(collection(db, 'batches'), where('teacherIds', 'array-contains', me.uid)) },
+          { key: 'institute', q: query(collection(db, 'batches'), where('instituteId', '==', me.instituteId)) },
+        ],
         (items) => setData((p) => ({ ...p, batches: items }))
       );
       listenMergedCollection<Quiz>(
@@ -832,9 +897,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ],
         (items) => setData((p) => ({ ...p, quizzes: items }))
       );
-      listenCollection<Attempt>(
+      listenMergedCollection<Attempt>(
         'attempts',
-        query(collection(db, 'attempts'), where('teacherIds', 'array-contains', me.uid)),
+        [
+          { key: 'teacher', q: query(collection(db, 'attempts'), where('teacherIds', 'array-contains', me.uid)) },
+          { key: 'institute', q: query(collection(db, 'attempts'), where('instituteId', '==', me.instituteId)) },
+        ],
         (items) => setData((p) => ({ ...p, attempts: items }))
       );
       listenMergedCollection<Assignment>(
@@ -842,12 +910,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         [
           { key: 'creator', q: query(collection(db, 'assignments'), where('createdBy', '==', me.uid)) },
           { key: 'teacher', q: query(collection(db, 'assignments'), where('teacherIds', 'array-contains', me.uid)) },
+          { key: 'institute', q: query(collection(db, 'assignments'), where('instituteId', '==', me.instituteId)) },
         ],
         (items) => setData((p) => ({ ...p, assignments: items }))
       );
-      listenCollection<Submission>(
+      listenMergedCollection<Submission>(
         'submissions',
-        query(collection(db, 'submissions'), where('teacherIds', 'array-contains', me.uid)),
+        [
+          { key: 'teacher', q: query(collection(db, 'submissions'), where('teacherIds', 'array-contains', me.uid)) },
+          { key: 'institute', q: query(collection(db, 'submissions'), where('instituteId', '==', me.instituteId)) },
+        ],
         (items) => setData((p) => ({ ...p, submissions: items }))
       );
       listenMergedCollection<Announcement>(
@@ -868,6 +940,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         [
           { key: 'uploader', q: query(collection(db, 'studyDocs'), where('uploadedBy', '==', me.uid)) },
           { key: 'teacher', q: query(collection(db, 'studyDocs'), where('teacherIds', 'array-contains', me.uid)) },
+          { key: 'published', q: query(collection(db, 'studyDocs'), where('instituteId', '==', me.instituteId), where('published', '==', true)) },
         ],
         (items) => setData((p) => ({ ...p, studyDocs: items }))
       );
@@ -1006,6 +1079,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   };
 
+  const ensureTeacherBatchLinks = async (
+    teacherUid: string,
+    targetInstituteId: string,
+    preferredBatchIds: string[] = []
+  ): Promise<string[]> => {
+    const linkedBatchIds = new Set<string>(preferredBatchIds);
+    const candidateBatchIds = preferredBatchIds.length > 0 ? preferredBatchIds : ['batch_ibpharm_2026_27'];
+
+    try {
+      const instBatchesSnap = await getDocs(
+        query(collection(db, 'batches'), where('instituteId', '==', targetInstituteId))
+      ).catch(() => null);
+      if (instBatchesSnap && !instBatchesSnap.empty) {
+        for (const d of instBatchesSnap.docs) {
+          const bData = d.data() as Batch;
+          const bId = bData.id || d.id;
+          if (preferredBatchIds.length === 0 || preferredBatchIds.includes(bId)) {
+            linkedBatchIds.add(bId);
+            if (!(bData.teacherIds || []).includes(teacherUid)) {
+              const nextTeachers = Array.from(new Set([...(bData.teacherIds || []), teacherUid]));
+              await updateDoc(doc(db, 'batches', bId), { teacherIds: nextTeachers }).catch(() => {});
+            }
+          }
+        }
+        return Array.from(linkedBatchIds);
+      }
+    } catch {
+      // Fall back to direct batch doc lookup
+    }
+
+    for (const bid of candidateBatchIds) {
+      try {
+        const bSnap = await getDoc(doc(db, 'batches', bid));
+        if (bSnap.exists()) {
+          linkedBatchIds.add(bid);
+          const bData = bSnap.data() as Batch;
+          if (!(bData.teacherIds || []).includes(teacherUid)) {
+            const nextTeachers = Array.from(new Set([...(bData.teacherIds || []), teacherUid]));
+            await updateDoc(doc(db, 'batches', bid), { teacherIds: nextTeachers }).catch(() => {});
+          }
+        }
+      } catch {
+        // Non-blocking batch sync
+      }
+    }
+    return Array.from(linkedBatchIds);
+  };
+
   const loginWithGoogle = async (expectedRole: 'admin' | 'teacher'): Promise<{ ok: boolean; error?: string }> => {
     try {
       const provider = new GoogleAuthProvider();
@@ -1020,42 +1141,109 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setHasWorkspaceToken(true);
       }
       const fbUser = cred.user;
+      const emailLower = (fbUser.email || '').trim().toLowerCase();
       bootstrappingUidRef.current = fbUser.uid;
 
       try {
         const existingSnap = await getDoc(doc(db, 'users', fbUser.uid));
         if (existingSnap.exists()) {
-          const profile = existingSnap.data() as UserProfile;
+          let profile = existingSnap.data() as UserProfile;
           if (profile.disabled) {
             await signOut(auth);
             return { ok: false, error: 'This account has been disabled by your college admin.' };
           }
-          if (expectedRole === 'admin' && profile.role !== 'admin') {
+
+          const plan = resolveGoogleStaffRoleChoice({
+            email: emailLower,
+            expectedRole,
+            existingRole: profile.role,
+          });
+          if (!plan.allowed) {
             await signOut(auth);
-            return { ok: false, error: `This account is registered as ${profile.role}, not College Admin.` };
+            return { ok: false, error: plan.error || 'Google sign-in denied for this role.' };
           }
-          if (profile.role === 'student') {
-            await signOut(auth);
-            return { ok: false, error: 'Student accounts must sign in using Student ID & Password.' };
+
+          if (plan.action === 'switch_to_teacher') {
+            const linkedBatchIds = await ensureTeacherBatchLinks(
+              fbUser.uid,
+              profile.instituteId || MAIN_INSTITUTE_ID,
+              profile.batchIds || []
+            );
+            const nextDisplayName = (profile.displayName || formatTeacherDisplayName(emailLower, fbUser.displayName)).slice(0, 30);
+            await updateDoc(doc(db, 'users', fbUser.uid), {
+              role: 'teacher',
+              displayName: nextDisplayName,
+              batchIds: linkedBatchIds,
+              onboardingComplete: true,
+            });
+            profile = {
+              ...profile,
+              role: 'teacher',
+              displayName: nextDisplayName,
+              batchIds: linkedBatchIds,
+              onboardingComplete: true,
+            };
+          } else if (plan.action === 'switch_to_admin') {
+            const nextDisplayName = (profile.displayName || formatTeacherDisplayName(emailLower, fbUser.displayName)).slice(0, 30);
+            await updateDoc(doc(db, 'users', fbUser.uid), {
+              role: 'admin',
+              displayName: nextDisplayName,
+              batchIds: profile.batchIds || [],
+              onboardingComplete: true,
+            });
+            profile = {
+              ...profile,
+              role: 'admin',
+              displayName: nextDisplayName,
+              onboardingComplete: true,
+            };
+          } else if (profile.role === 'teacher') {
+            ensureTeacherBatchLinks(fbUser.uid, profile.instituteId || MAIN_INSTITUTE_ID, profile.batchIds || []).catch(() => {});
           }
-          const instSnap = await getDoc(doc(db, 'institutes', profile.instituteId));
-          const inst = instSnap.exists() ? (instSnap.data() as Institute) : null;
+
+          const instSnap = await getDoc(doc(db, 'institutes', profile.instituteId)).catch(() => null);
+          const inst = instSnap && instSnap.exists() ? (instSnap.data() as Institute) : null;
+          const hydratedProfile: UserProfile =
+            emailLower && !profile.email ? { ...profile, email: emailLower } : profile;
+
           setData((prev) => ({
             ...prev,
             institute: inst ?? prev.institute,
-            users: prev.users.some((u) => u.uid === profile.uid)
-              ? prev.users.map((u) => (u.uid === profile.uid ? profile : u))
-              : [profile, ...prev.users],
+            users: prev.users.some((u) => u.uid === hydratedProfile.uid)
+              ? prev.users.map((u) => (u.uid === hydratedProfile.uid ? hydratedProfile : u))
+              : [hydratedProfile, ...prev.users],
           }));
-          setCurrentUserId(profile.uid);
+          setCurrentUserId(hydratedProfile.uid);
           return { ok: true };
         }
 
-        const emailLower = (fbUser.email || '').trim().toLowerCase();
         const nowIso = new Date().toISOString();
+        const invId = emailLower ? emailToStaffInviteId(emailLower) : '';
+        let invite: StaffInviteDoc | null = null;
+        if (invId) {
+          try {
+            const invSnap = await getDoc(doc(db, 'staffInvites', invId));
+            if (invSnap.exists()) {
+              invite = invSnap.data() as StaffInviteDoc;
+            }
+          } catch {
+            // Invite optional when pre-authorized or bootstrap admin
+          }
+        }
 
-        // First-time College Admin bootstrap for verified owner email
-        if (BOOTSTRAP_ADMIN_EMAILS.has(emailLower)) {
+        const plan = resolveGoogleStaffRoleChoice({
+          email: emailLower,
+          expectedRole,
+          existingRole: null,
+          hasStaffInvite: Boolean(invite),
+        });
+
+        if (!plan.allowed) {
+          await signOut(auth);
+          return { ok: false, error: plan.error || 'This Google account is not authorized.' };
+        }
+
+        if (plan.action === 'create_admin') {
           const mainInstSnap = await getDoc(doc(db, 'institutes', MAIN_INSTITUTE_ID)).catch(() => null);
           let activeInst: Institute;
           if (mainInstSnap && mainInstSnap.exists()) {
@@ -1087,6 +1275,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             instituteAdminUid: activeInst.adminUid,
             fullName: rawName.length >= 2 ? rawName.slice(0, 80) : 'KVSR College Admin',
             displayName: rawName.length >= 2 ? rawName.slice(0, 30) : 'KVSR Admin',
+            email: emailLower,
             avatarColor: activeInst.primaryColor || '#1E40AF',
             preferredLanguage: 'en',
             onboardingComplete: true,
@@ -1105,7 +1294,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             email: emailLower,
           });
 
-          // Create clean starter batch only if institute has zero batches yet
           const existingBatches = await getDocs(
             query(collection(db, 'batches'), where('instituteAdminUid', '==', activeInst.adminUid))
           );
@@ -1146,72 +1334,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           return { ok: true };
         }
 
-        // Check if Admin pre-invited this Faculty member by email
-        if (emailLower) {
-          const invId = emailToInviteId(emailLower);
-          try {
-            const invSnap = await getDoc(doc(db, 'staffInvites', invId));
-            if (invSnap.exists()) {
-              const invite = invSnap.data() as StaffInviteDoc;
-              const rawName = (fbUser.displayName || invite.fullName || 'KVSR Faculty').trim();
-              const teacherProfile: UserProfile = {
-                uid: fbUser.uid,
-                role: 'teacher',
-                instituteId: invite.instituteId,
-                instituteAdminUid: invite.instituteAdminUid,
-                fullName: (invite.fullName || rawName).slice(0, 80),
-                displayName: rawName.slice(0, 30),
-                avatarColor: '#0F766E',
-                preferredLanguage: 'en',
-                onboardingComplete: true,
-                disabled: false,
-                batchIds: invite.batchIds || [],
-                xp: 0,
-                streak: 0,
-                badges: [],
-                inviteId: invId,
-                createdAt: nowIso,
-              };
-              await setDoc(doc(db, 'users', fbUser.uid), stripUserPii(teacherProfile));
-              await setDoc(doc(db, 'users', fbUser.uid, 'private', 'pii'), {
-                uid: fbUser.uid,
-                instituteId: invite.instituteId,
-                instituteAdminUid: invite.instituteAdminUid,
-                email: emailLower,
-              });
-              for (const bid of invite.batchIds || []) {
-                try {
-                  const bSnap = await getDoc(doc(db, 'batches', bid));
-                  if (bSnap.exists()) {
-                    const bData = bSnap.data() as Batch;
-                    const nextTeachers = Array.from(new Set([...(bData.teacherIds || []), fbUser.uid]));
-                    await updateDoc(doc(db, 'batches', bid), { teacherIds: nextTeachers });
-                  }
-                } catch {
-                  // non-blocking batch sync
-                }
-              }
-              await deleteDoc(doc(db, 'staffInvites', invId)).catch(() => {});
-              const instSnap = await getDoc(doc(db, 'institutes', invite.instituteId));
-              setData((prev) => ({
-                ...prev,
-                institute: instSnap.exists() ? (instSnap.data() as Institute) : prev.institute,
-                users: [teacherProfile],
-              }));
-              setCurrentUserId(fbUser.uid);
-              addToast('success', `Welcome ${teacherProfile.fullName}! Your faculty workspace is ready.`);
-              return { ok: true };
-            }
-          } catch {
-            // Invite not found / unreadable
-          }
+        // Provision Google-authenticated Teacher (pre-authorized or invited via staffInvites)
+        const targetInstId = invite?.instituteId || MAIN_INSTITUTE_ID;
+        const instSnap = await getDoc(doc(db, 'institutes', targetInstId)).catch(() => null);
+        const activeInst = instSnap && instSnap.exists() ? (instSnap.data() as Institute) : null;
+        const targetAdminUid = invite?.instituteAdminUid || activeInst?.adminUid || 'kvsr_owner';
+        const resolvedFullName = (invite?.fullName || formatTeacherDisplayName(emailLower, fbUser.displayName)).slice(0, 80);
+        const defaultBatchIds = invite?.batchIds?.length ? invite.batchIds : ['batch_ibpharm_2026_27'];
+
+        const teacherProfile: UserProfile = {
+          uid: fbUser.uid,
+          role: 'teacher',
+          instituteId: targetInstId,
+          instituteAdminUid: targetAdminUid,
+          fullName: resolvedFullName,
+          displayName: formatTeacherDisplayName(emailLower, fbUser.displayName).slice(0, 30),
+          email: emailLower,
+          avatarColor: '#0F766E',
+          preferredLanguage: 'en',
+          onboardingComplete: true,
+          disabled: false,
+          batchIds: defaultBatchIds,
+          xp: 0,
+          streak: 0,
+          badges: [],
+          ...(invite ? { inviteId: invId } : {}),
+          createdAt: nowIso,
+        };
+
+        await setDoc(doc(db, 'users', fbUser.uid), stripUserPii(teacherProfile));
+        await setDoc(doc(db, 'users', fbUser.uid, 'private', 'pii'), {
+          uid: fbUser.uid,
+          instituteId: targetInstId,
+          instituteAdminUid: targetAdminUid,
+          email: emailLower,
+        });
+
+        const linkedBatchIds = await ensureTeacherBatchLinks(
+          fbUser.uid,
+          targetInstId,
+          invite?.batchIds || []
+        );
+        if (linkedBatchIds.length > 0 && linkedBatchIds.join(',') !== teacherProfile.batchIds.join(',')) {
+          teacherProfile.batchIds = linkedBatchIds;
+          await updateDoc(doc(db, 'users', fbUser.uid), { batchIds: linkedBatchIds }).catch(() => {});
         }
 
-        await signOut(auth);
-        return {
-          ok: false,
-          error: 'This Google account is not registered as KVSR College Admin or invited Faculty. Ask your College Admin to add your email in Batches & Faculty.',
-        };
+        if (invite && invId) {
+          await deleteDoc(doc(db, 'staffInvites', invId)).catch(() => {});
+        }
+
+        setData((prev) => ({
+          ...prev,
+          institute: activeInst ?? prev.institute,
+          users: [teacherProfile],
+        }));
+        setCurrentUserId(fbUser.uid);
+        addToast('success', `Welcome ${teacherProfile.fullName}! Your Google teacher workspace is ready.`);
+        return { ok: true };
       } finally {
         bootstrappingUidRef.current = null;
         setAuthReady(true);
@@ -1343,10 +1523,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!cleanEmail || !password) {
       return { ok: false, error: 'Email and password are required.' };
     }
-    if (BOOTSTRAP_ADMIN_EMAILS.has(cleanEmail)) {
+    if (isBootstrapAdminEmail(cleanEmail) || isPreauthorizedTeacherEmail(cleanEmail)) {
       return {
         ok: false,
-        error: `College Admin (${cleanEmail}) signs in via the "Continue with Google" button above, not email/password.`,
+        error: `${cleanEmail} uses Google Auth. Select your role above and click "Continue with Google".`,
       };
     }
 
@@ -2220,7 +2400,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }));
 
       // 1. Collect all student UIDs currently stored in Firestore + local state
-      const isBootstrap = BOOTSTRAP_ADMIN_EMAILS.has((currentUserRecord.email || '').toLowerCase());
+      const isBootstrap = isBootstrapAdminEmail(currentUserRecord.email);
       const usersSnap = await getDocs(
         isBootstrap
           ? query(collection(db, 'users'), where('instituteId', '==', data.institute.id))
@@ -2334,7 +2514,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return { error: 'Could not extract any valid student IDs or roll numbers from the PDF.' };
       }
 
-      const isBootstrap = BOOTSTRAP_ADMIN_EMAILS.has((currentUserRecord.email || '').toLowerCase());
+      const isBootstrap = isBootstrapAdminEmail(currentUserRecord.email);
       const usersSnap = await getDocs(
         isBootstrap
           ? query(collection(db, 'users'), where('instituteId', '==', data.institute.id))
@@ -2666,41 +2846,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const createTeacherAccount = async (payload: {
     fullName: string;
     email: string;
-    password: string;
+    password?: string;
     batchIds: string[];
   }): Promise<{ teacher?: UserProfile; error?: string; warning?: string }> => {
     if (!currentUserRecord || currentUserRecord.role !== 'admin') {
       return { error: 'Only Institute Admins can create teacher accounts.' };
     }
     const cleanEmail = payload.email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return { error: 'Enter a valid faculty email address.' };
+    }
     const nowIso = new Date().toISOString();
-    const inviteId = emailToInviteId(cleanEmail);
+    const inviteId = emailToStaffInviteId(cleanEmail);
+    const trimmedPassword = (payload.password || '').trim();
 
-    const { secondaryAuth, cleanup } = getSecondaryAppAndAuth();
     let uid = '';
-    let authPasswordEnabled = true;
+    let authPasswordEnabled = Boolean(trimmedPassword);
 
-    try {
-      const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, payload.password);
-      uid = cred.user.uid;
-    } catch (err) {
-      const raw = err instanceof Error ? err.message : String(err);
-      if (raw.includes('auth/operation-not-allowed')) {
-        // Store verified Google Sign-In staff invite so faculty can sign in immediately with Google
-        authPasswordEnabled = false;
-      } else {
+    if (trimmedPassword) {
+      const { secondaryAuth, cleanup } = getSecondaryAppAndAuth();
+      try {
+        const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, trimmedPassword);
+        uid = cred.user.uid;
+      } catch (err) {
+        const raw = err instanceof Error ? err.message : String(err);
+        if (raw.includes('auth/operation-not-allowed')) {
+          authPasswordEnabled = false;
+        } else {
+          await cleanup();
+          return { error: formatAuthError(err, 'Failed to create teacher account.') };
+        }
+      } finally {
         await cleanup();
-        return { error: formatAuthError(err, 'Failed to create teacher account.') };
       }
-    } finally {
-      await cleanup();
     }
 
     if (!authPasswordEnabled) {
       const inviteDoc: StaffInviteDoc = {
         id: inviteId,
         email: cleanEmail,
-        fullName: payload.fullName.trim().slice(0, 80),
+        fullName: (payload.fullName.trim() || formatTeacherDisplayName(cleanEmail)).slice(0, 80),
         instituteId: data.institute.id,
         instituteAdminUid: data.institute.adminUid,
         batchIds: payload.batchIds,
@@ -2709,12 +2894,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       try {
         await setDoc(doc(db, 'staffInvites', inviteId), inviteDoc);
+        setStaffInvites((prev) => {
+          const filtered = prev.filter((inv) => inv.id !== inviteId);
+          return [inviteDoc, ...filtered];
+        });
       } catch (err) {
         handleFirestoreError(err, OperationType.CREATE, `staffInvites/${inviteId}`);
       }
-      await appendAuditLog('TEACHER_INVITED', `Saved Google Sign-In invite for faculty ${cleanEmail}`, inviteId);
+      await appendAuditLog('TEACHER_INVITED', `Enabled Google Sign-In invite for faculty ${cleanEmail}`, inviteId);
       return {
-        warning: `Staff invite saved for ${cleanEmail}. Ask them to sign in using "Continue with Google" (or enable Email/Password in Firebase Console for password logins).`,
+        warning: `Google Sign-In enabled for ${cleanEmail}. They can now select "Faculty / Teacher" and click "Continue with Google".`,
       };
     }
 
@@ -3707,6 +3896,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     bookmarks: data.bookmarks,
     studyDocs: data.studyDocs,
     leaderboardEntries,
+    staffInvites,
     toasts,
     showTour,
     dismissTour: () => setShowTour(false),

@@ -231,9 +231,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ initialTab, initialStudent
               <span>
                 {busy
                   ? 'Connecting...'
-                  : `Continue with Google (${staffRole === 'admin' ? 'College Admin' : 'Invited Faculty'})`}
+                  : `Continue with Google (${staffRole === 'admin' ? 'College Admin' : 'Faculty / Teacher'})`}
               </span>
             </button>
+            {staffRole === 'teacher' && (
+              <p className="text-[11px] text-[#41484a] dark:text-[#9eb5bd] leading-snug">
+                Pre-authorized &amp; invited KVSR faculty sign in directly using Google Auth above.
+              </p>
+            )}
 
             <div className="relative flex items-center py-1">
               <div className="flex-grow border-t border-[#e5eeff] dark:border-[#163645]" />

@@ -24,6 +24,7 @@ import { downloadStudentDirectoryDocx } from '../utils/docxExport';
 import { computeAllStudentsTopicProgress } from '../utils/docTopics';
 import { detectPerformanceAlerts, formatDurationCompact } from '../utils/quizScoring';
 import type { RosterReconciliationPlan } from '../utils/rosterVerify';
+import { PREAUTHORIZED_TEACHER_EMAILS } from '../utils/staffAuth';
 import { QRCodeBox } from './QRCodeBox';
 import type { WorkspaceTab } from './WorkspaceShell';
 
@@ -1577,7 +1578,7 @@ export const StudentsManagementView: React.FC = () => {
 };
 
 export const BatchesManagementView: React.FC = () => {
-  const { currentUser, users, batches, createBatch, createTeacherAccount, addToast } = useApp();
+  const { currentUser, users, batches, staffInvites, createBatch, createTeacherAccount, addToast } = useApp();
   const [batchName, setBatchName] = useState('');
   const [subjectsText, setSubjectsText] = useState('Pharmacology, Pharmaceutics');
   const [chaptersText, setChaptersText] = useState('Autonomic Nervous System, Pharmacokinetics, Dosage Forms');
@@ -1589,6 +1590,70 @@ export const BatchesManagementView: React.FC = () => {
   const [teacherBatchId, setTeacherBatchId] = useState(batches[0]?.id || '');
 
   const teachers = users.filter((u) => u.role === 'teacher');
+
+  const facultyDirectoryEntries = useMemo(() => {
+    const activeByEmail = new Set(
+      teachers.map((t) => (t.email || '').trim().toLowerCase()).filter(Boolean)
+    );
+    const items: Array<{
+      key: string;
+      name: string;
+      email: string;
+      statusLabel: string;
+      isActive: boolean;
+      batchNames: string;
+    }> = [];
+
+    for (const t of teachers) {
+      const email = (t.email || '').trim().toLowerCase();
+      const batchNames = (t.batchIds || [])
+        .map((bid) => batches.find((b) => b.id === bid)?.name)
+        .filter(Boolean)
+        .join(', ');
+      items.push({
+        key: t.uid,
+        name: t.fullName,
+        email: email || 'Google / Staff Account',
+        statusLabel: 'Active Teacher (Google Auth)',
+        isActive: true,
+        batchNames: batchNames || batches[0]?.name || 'All Batches',
+      });
+    }
+
+    for (const inv of staffInvites) {
+      const email = inv.email.trim().toLowerCase();
+      if (activeByEmail.has(email)) continue;
+      activeByEmail.add(email);
+      const batchNames = (inv.batchIds || [])
+        .map((bid) => batches.find((b) => b.id === bid)?.name)
+        .filter(Boolean)
+        .join(', ');
+      items.push({
+        key: inv.id,
+        name: inv.fullName,
+        email,
+        statusLabel: 'Google Auth Enabled (Invited)',
+        isActive: false,
+        batchNames: batchNames || batches[0]?.name || 'I B.Pharm (2026-27)',
+      });
+    }
+
+    for (const preEmail of PREAUTHORIZED_TEACHER_EMAILS) {
+      const email = preEmail.trim().toLowerCase();
+      if (activeByEmail.has(email)) continue;
+      activeByEmail.add(email);
+      items.push({
+        key: `preauth_${email}`,
+        name: email.split('@')[0],
+        email,
+        statusLabel: 'Google Auth Pre-Authorized',
+        isActive: false,
+        batchNames: batches[0]?.name || 'I B.Pharm (2026-27)',
+      });
+    }
+
+    return items;
+  }, [teachers, staffInvites, batches]);
 
   const handleCreateBatch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1605,11 +1670,15 @@ export const BatchesManagementView: React.FC = () => {
 
   const handleCreateTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (teacherPassword.trim().length > 0 && teacherPassword.trim().length < 8) {
+      addToast('error', 'Password must be at least 8 characters, or leave blank for Google Sign-In.');
+      return;
+    }
     const effectiveBatchId = teacherBatchId || batches[0]?.id || '';
     const res = await createTeacherAccount({
       fullName: teacherName,
       email: teacherEmail,
-      password: teacherPassword,
+      password: teacherPassword.trim() || undefined,
       batchIds: effectiveBatchId ? [effectiveBatchId] : [],
     });
     if (res.error) {
@@ -1733,15 +1802,15 @@ export const BatchesManagementView: React.FC = () => {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="t-pw" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">Initial Password</label>
+                <label htmlFor="t-pw" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">
+                  Initial Password <span className="font-normal text-[#71787a]">(optional)</span>
+                </label>
                 <input
                   id="t-pw"
                   type="password"
                   value={teacherPassword}
                   onChange={(e) => setTeacherPassword(e.target.value)}
-                  placeholder="Min 8 characters"
-                  minLength={8}
-                  required
+                  placeholder="Blank = Google Auth"
                   className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-sm font-mono text-[#00242b] dark:text-[#eaf1ff]"
                 />
               </div>
@@ -1759,11 +1828,58 @@ export const BatchesManagementView: React.FC = () => {
                 </select>
               </div>
             </div>
+            <p className="text-[11px] text-[#41484a] dark:text-[#9eb5bd]">
+              Leave Initial Password blank to authorize the teacher email for one-click <span className="font-semibold">Continue with Google</span> sign-in.
+            </p>
             <button type="submit" className="px-4 py-2 rounded-lg bg-[#00242b] dark:bg-[#6bd8cb] text-white dark:text-[#001f26] text-sm font-display font-semibold hover:bg-[#0e3a43]">
-              Create Teacher
+              Authorize / Add Teacher
             </button>
           </form>
         )}
+      </div>
+
+      {/* Faculty Google Auth Directory */}
+      <div className="rounded-xl bg-white dark:bg-[#0d212b] p-5 space-y-3 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-base font-bold text-[#00242b] dark:text-[#eaf1ff]">
+              Faculty Directory &amp; Google Sign-In Access
+            </h2>
+            <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
+              Authorized faculty sign in via Faculty / Staff Login → Faculty / Teacher → Continue with Google.
+            </p>
+          </div>
+          <span className="text-xs font-mono font-bold text-[#006a61] dark:text-[#6bd8cb]">
+            {facultyDirectoryEntries.length} authorized
+          </span>
+        </div>
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {facultyDirectoryEntries.map((entry) => (
+            <div
+              key={entry.key}
+              className="rounded-lg border border-[#e5eeff] dark:border-[#163645] bg-[#f8f9ff] dark:bg-[#07131a] p-3.5 space-y-1.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-display text-sm font-bold text-[#00242b] dark:text-[#eaf1ff] truncate">
+                  {entry.name}
+                </p>
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                    entry.isActive
+                      ? 'bg-[#86f2e4]/40 text-[#005049] dark:bg-[#005049]/60 dark:text-[#86f2e4]'
+                      : 'bg-[#e5eeff] text-[#00242b] dark:bg-[#163645] dark:text-[#6bd8cb]'
+                  }`}
+                >
+                  {entry.isActive ? 'Active' : 'Google Ready'}
+                </span>
+              </div>
+              <p className="text-xs font-mono text-[#006a61] dark:text-[#6bd8cb] truncate">{entry.email}</p>
+              <p className="text-[11px] text-[#41484a] dark:text-[#9eb5bd] truncate">
+                Batch: {entry.batchNames}
+              </p>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Existing Batches List */}

@@ -29,6 +29,12 @@ service cloud.firestore {
         request.auth.token.email_verified == true;
     }
 
+    function isPreauthorizedTeacher() {
+      return isSignedIn() &&
+        request.auth.token.email in ['smeeravali27@gmail.com', 'chnb137@gmail.com'] &&
+        request.auth.token.email_verified == true;
+    }
+
     function isAdminDoc() {
       return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
@@ -456,8 +462,12 @@ service cloud.firestore {
     }
 
     match /institutes/{instituteId} {
-      allow get: if isSignedIn() && isValidId(instituteId) &&
-        (isBootstrapAdmin() || existing().adminUid == request.auth.uid || (hasUserDoc() && userDoc().instituteId == instituteId));
+      allow get: if isSignedIn() && isValidId(instituteId) && (
+        isBootstrapAdmin() ||
+        (instituteId == 'inst_kvsr_main' && isPreauthorizedTeacher()) ||
+        existing().adminUid == request.auth.uid ||
+        (hasUserDoc() && userDoc().instituteId == instituteId)
+      );
       allow list: if isSignedIn() && (isBootstrapAdmin() || resource.data.adminUid == request.auth.uid);
       allow create: if isSignedIn() && isValidId(instituteId) && isValidInstitute(incoming()) &&
         incoming().adminUid == request.auth.uid && incoming().id == instituteId &&
@@ -476,17 +486,23 @@ service cloud.firestore {
         isBootstrapAdmin() ||
         request.auth.uid == userId ||
         existing().instituteAdminUid == request.auth.uid ||
-        (existing().teacherIds is list && request.auth.uid in existing().teacherIds)
+        (existing().teacherIds is list && request.auth.uid in existing().teacherIds) ||
+        (hasUserDoc() && userDoc().role == 'teacher' && userDoc().instituteId == existing().instituteId && existing().role in ['student', 'teacher'])
       );
       allow list: if isSignedIn() && (
         isBootstrapAdmin() ||
         resource.data.uid == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
-        request.auth.uid in resource.data.teacherIds
+        request.auth.uid in resource.data.teacherIds ||
+        (hasUserDoc() && userDoc().role == 'teacher' && resource.data.instituteId == userDoc().instituteId && resource.data.role in ['student', 'teacher'])
       );
       allow create: if isSignedIn() && isValidId(userId) && isValidUser(incoming()) && incoming().uid == userId && (
         (incoming().role == 'admin' && request.auth.uid == userId && (incoming().instituteAdminUid == request.auth.uid || isBootstrapAdmin()) && (isBootstrapAdmin() || isAdminDoc())) ||
         (incoming().role in ['teacher', 'student'] && isStaffInInstitute(incoming().instituteId)) ||
+        (incoming().role == 'teacher' && request.auth.uid == userId && isPreauthorizedTeacher() &&
+          incoming().instituteId == 'inst_kvsr_main' &&
+          (!exists(/databases/$(database)/documents/institutes/inst_kvsr_main) ||
+            incoming().instituteAdminUid == get(/databases/$(database)/documents/institutes/inst_kvsr_main).data.adminUid)) ||
         (incoming().role == 'teacher' && request.auth.uid == userId && request.auth.token.email_verified == true &&
           'inviteId' in incoming() &&
           exists(/databases/$(database)/documents/staffInvites/$(incoming().inviteId)) &&
@@ -505,6 +521,17 @@ service cloud.firestore {
           incoming().streak == existing().streak &&
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarColor', 'preferredLanguage', 'onboardingComplete', 'lastDisplayNameChangeAt'])) ||
+        (request.auth.uid == userId &&
+          isBootstrapAdmin() &&
+          incoming().uid == existing().uid &&
+          incoming().role in ['admin', 'teacher'] &&
+          incoming().instituteId == existing().instituteId &&
+          incoming().instituteAdminUid == existing().instituteAdminUid &&
+          incoming().disabled == existing().disabled &&
+          incoming().xp == existing().xp &&
+          incoming().streak == existing().streak &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'batchIds', 'onboardingComplete'])) ||
         (isInstituteAdmin(existing().instituteId) &&
           incoming().uid == existing().uid &&
           incoming().instituteId == existing().instituteId &&
@@ -540,7 +567,8 @@ service cloud.firestore {
         isBootstrapAdmin() ||
         resource.data.instituteAdminUid == request.auth.uid ||
         request.auth.uid in resource.data.teacherIds ||
-        request.auth.uid in resource.data.studentIds
+        request.auth.uid in resource.data.studentIds ||
+        (hasUserDoc() && userDoc().role == 'teacher' && resource.data.instituteId == userDoc().instituteId)
       );
       allow create: if isSignedIn() && isValidId(batchId) && isValidBatch(incoming()) &&
         isStaffInInstitute(incoming().instituteId) && incoming().id == batchId;
@@ -589,13 +617,15 @@ service cloud.firestore {
         isBootstrapAdmin() ||
         existing().userId == request.auth.uid ||
         existing().instituteAdminUid == request.auth.uid ||
-        (existing().teacherIds is list && request.auth.uid in existing().teacherIds)
+        (existing().teacherIds is list && request.auth.uid in existing().teacherIds) ||
+        (hasUserDoc() && userDoc().role == 'teacher' && existing().instituteId == userDoc().instituteId)
       );
       allow list: if isSignedIn() && (
         isBootstrapAdmin() ||
         resource.data.userId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
-        request.auth.uid in resource.data.teacherIds
+        request.auth.uid in resource.data.teacherIds ||
+        (hasUserDoc() && userDoc().role == 'teacher' && resource.data.instituteId == userDoc().instituteId)
       );
       allow create: if isSignedIn() && isValidId(attemptId) && isValidAttempt(incoming()) &&
         incoming().userId == request.auth.uid && incoming().id == attemptId &&
@@ -642,7 +672,8 @@ service cloud.firestore {
         resource.data.createdBy == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
         request.auth.uid in resource.data.teacherIds ||
-        request.auth.uid in resource.data.targetStudentIds
+        request.auth.uid in resource.data.targetStudentIds ||
+        (hasUserDoc() && userDoc().role == 'teacher' && resource.data.instituteId == userDoc().instituteId)
       );
       allow create: if isSignedIn() && isValidId(assignmentId) && isValidAssignment(incoming()) &&
         isStaffInInstitute(incoming().instituteId) && incoming().createdBy == request.auth.uid && incoming().id == assignmentId;
@@ -661,13 +692,15 @@ service cloud.firestore {
         isBootstrapAdmin() ||
         existing().userId == request.auth.uid ||
         existing().instituteAdminUid == request.auth.uid ||
-        (existing().teacherIds is list && request.auth.uid in existing().teacherIds)
+        (existing().teacherIds is list && request.auth.uid in existing().teacherIds) ||
+        (hasUserDoc() && userDoc().role == 'teacher' && existing().instituteId == userDoc().instituteId)
       );
       allow list: if isSignedIn() && (
         isBootstrapAdmin() ||
         resource.data.userId == request.auth.uid ||
         resource.data.instituteAdminUid == request.auth.uid ||
-        request.auth.uid in resource.data.teacherIds
+        request.auth.uid in resource.data.teacherIds ||
+        (hasUserDoc() && userDoc().role == 'teacher' && resource.data.instituteId == userDoc().instituteId)
       );
       allow create: if isSignedIn() && isValidId(submissionId) && isValidSubmission(incoming()) &&
         incoming().userId == request.auth.uid && incoming().id == submissionId &&
