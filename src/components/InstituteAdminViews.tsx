@@ -23,6 +23,7 @@ import { downloadCsvFile, exportRowsToCsv, parseStudentsCsv } from '../utils/csv
 import { downloadStudentDirectoryDocx } from '../utils/docxExport';
 import { computeAllStudentsTopicProgress } from '../utils/docTopics';
 import { detectPerformanceAlerts, formatDurationCompact } from '../utils/quizScoring';
+import { computeMissingSequenceIds } from '../utils/idGenerator';
 import type { RosterReconciliationPlan } from '../utils/rosterVerify';
 import { PREAUTHORIZED_TEACHER_EMAILS } from '../utils/staffAuth';
 import { QRCodeBox } from './QRCodeBox';
@@ -601,6 +602,7 @@ export const StudentsManagementView: React.FC = () => {
 
   const [fullName, setFullName] = useState('');
   const [rollNo, setRollNo] = useState('');
+  const [customStudentId, setCustomStudentId] = useState('');
   const [batchId, setBatchId] = useState(batches[0]?.id || '');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -626,6 +628,11 @@ export const StudentsManagementView: React.FC = () => {
   const effectiveBlockedAuthAccounts = useMemo(
     () => Array.from(new Set([...blockedAuthAccounts, ...lastBlockedAuthAccounts])).sort(),
     [blockedAuthAccounts, lastBlockedAuthAccounts]
+  );
+
+  const missingKvsrIds = useMemo(
+    () => computeMissingSequenceIds(users, 'KVSR', 2026, 105),
+    [users]
   );
 
   const totalKvsrStudentsCount = useMemo(() => {
@@ -664,7 +671,14 @@ export const StudentsManagementView: React.FC = () => {
   const handleCreateSingle = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const res = await createStudentAccount({ fullName, rollNo, batchId, phone, email });
+    const res = await createStudentAccount({
+      fullName,
+      rollNo,
+      batchId,
+      studentId: customStudentId,
+      phone,
+      email,
+    });
     setBusy(false);
     if (res.error) {
       addToast('error', res.error);
@@ -674,6 +688,7 @@ export const StudentsManagementView: React.FC = () => {
       setRecentCredentials((prev) => [res.student!, ...prev]);
       setFullName('');
       setRollNo('');
+      setCustomStudentId('');
       setPhone('');
       setEmail('');
       addToast('success', `Provisioned ${res.student.studentId} without signing you out.`);
@@ -1044,6 +1059,16 @@ export const StudentsManagementView: React.FC = () => {
               Roster currently has {totalKvsrStudentsCount} of 105 KVSR students ({105 - totalKvsrStudentsCount} remaining)
             </p>
             <p>
+              {missingKvsrIds.length > 0 && (
+                <>
+                  Missing ID{missingKvsrIds.length > 1 ? 's' : ''}:{' '}
+                  <span className="font-mono font-semibold">
+                    {missingKvsrIds.slice(0, 6).join(', ')}
+                    {missingKvsrIds.length > 6 ? ` +${missingKvsrIds.length - 6} more` : ''}
+                  </span>
+                  {' · '}
+                </>
+              )}
               Click <strong>Sync Remaining</strong> to add the remaining students from the PDF without affecting already synced accounts.
             </p>
           </div>
@@ -1257,7 +1282,7 @@ export const StudentsManagementView: React.FC = () => {
         className="no-print rounded-xl bg-white dark:bg-[#0d212b] p-6 space-y-4 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"
       >
         <h2 className="font-display text-base font-bold text-[#00242b] dark:text-[#eaf1ff]">Add Single Student</h2>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-6 gap-3">
           <div>
             <label htmlFor="stu-fullname" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">Full Name</label>
             <input
@@ -1278,6 +1303,17 @@ export const StudentsManagementView: React.FC = () => {
               value={rollNo}
               onChange={(e) => setRollNo(e.target.value)}
               placeholder="R-221"
+              className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-sm text-[#00242b] dark:text-[#eaf1ff]"
+            />
+          </div>
+          <div>
+            <label htmlFor="stu-custom-id" className="block font-display text-xs font-semibold text-[#00242b] dark:text-[#eaf1ff] mb-1">Student ID (optional)</label>
+            <input
+              id="stu-custom-id"
+              type="text"
+              value={customStudentId}
+              onChange={(e) => setCustomStudentId(e.target.value)}
+              placeholder="Auto (e.g. KVSR-2026-0106)"
               className="w-full rounded-lg border border-[#c1c8ca] dark:border-[#1c4252] bg-[#eff4ff] dark:bg-[#102a36] px-3 py-2 text-sm text-[#00242b] dark:text-[#eaf1ff]"
             />
           </div>
@@ -1316,7 +1352,7 @@ export const StudentsManagementView: React.FC = () => {
           </div>
         </div>
         <p className="text-xs text-[#41484a] dark:text-[#9eb5bd]">
-          Supports simple CSV (<span className="font-mono">Name, Roll No, Batch Name, Phone, Email</span>) or credentials CSV (<span className="font-mono">Full Name, Student ID, Default Password, Roll No, Batches, Onboarding Status</span>).
+          Leave Student ID blank to assign the next free ID automatically, or enter a specific ID / roll number (<span className="font-mono">Y26BPH140001</span>) to restore a missing student.
         </p>
       </form>
 

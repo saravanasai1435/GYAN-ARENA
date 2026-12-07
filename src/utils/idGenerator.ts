@@ -78,6 +78,106 @@ export function getLegacyKvsrDefaultPasswords(studentId: string): string[] {
   return [DEFAULT_STUDENT_PASSWORD];
 }
 
+export function computeMissingSequenceIds(
+  users: Array<{ role?: string; studentId?: string }>,
+  instCode = 'KVSR',
+  year = 2026,
+  expectedCount = 105
+): string[] {
+  const activeIds = new Set<string>();
+  for (const u of users) {
+    if (u.role && u.role !== 'student') continue;
+    const norm = normalizeStudentIdInput(u.studentId || '');
+    if (norm) activeIds.add(norm);
+  }
+  const missing: string[] = [];
+  for (let seq = 1; seq <= expectedCount; seq += 1) {
+    const id = generateStudentId(instCode, year, seq);
+    if (!activeIds.has(id)) {
+      missing.push(id);
+    }
+  }
+  return missing;
+}
+
+export function findNextUnusedStudentSeq(
+  users: Array<{ role?: string; studentId?: string }>,
+  instCode: string,
+  year: number,
+  startSeq: number
+): number {
+  const usedIds = new Set<string>();
+  for (const u of users) {
+    if (u.role && u.role !== 'student') continue;
+    const norm = normalizeStudentIdInput(u.studentId || '');
+    if (norm) usedIds.add(norm);
+  }
+  let seq = Math.max(1, startSeq);
+  while (usedIds.has(generateStudentId(instCode, year, seq))) {
+    seq += 1;
+  }
+  return seq;
+}
+
+export function resolveRequestedStudentId(params: {
+  instCode: string;
+  year: number;
+  requestedStudentId?: string;
+  rollNo?: string;
+  existingStudents: Array<{ role?: string; studentId?: string; fullName?: string }>;
+  defaultNextSeq: number;
+}): {
+  studentId: string;
+  seq: number;
+  isExplicitId: boolean;
+  conflictError?: string;
+} {
+  const { instCode, year, requestedStudentId, rollNo, existingStudents, defaultNextSeq } = params;
+  const byId = new Map<string, { fullName?: string }>();
+  for (const u of existingStudents) {
+    if (u.role && u.role !== 'student') continue;
+    const norm = normalizeStudentIdInput(u.studentId || '');
+    if (norm) byId.set(norm, u);
+  }
+
+  const trimmedExplicit = normalizeStudentIdInput(requestedStudentId || '');
+  if (trimmedExplicit) {
+    const existing = byId.get(trimmedExplicit);
+    if (existing) {
+      return {
+        studentId: trimmedExplicit,
+        seq: defaultNextSeq,
+        isExplicitId: true,
+        conflictError: `Student ID ${trimmedExplicit} already exists in your roster (${existing.fullName || 'Existing student'}). Leave Student ID blank to assign a new ID automatically.`,
+      };
+    }
+    const seqMatch = /-(\d+)$/.exec(trimmedExplicit);
+    return {
+      studentId: trimmedExplicit,
+      seq: seqMatch ? Number(seqMatch[1]) || defaultNextSeq : defaultNextSeq,
+      isExplicitId: true,
+    };
+  }
+
+  // If admin enters an official KVSR roll number (Y26BPH14XXXX) whose canonical ID is missing, restore that ID
+  const rollNorm = normalizeStudentIdInput(rollNo || '');
+  if (/^KVSR-2026-\d{4}$/.test(rollNorm) && !byId.has(rollNorm)) {
+    const seqMatch = /-(\d+)$/.exec(rollNorm);
+    return {
+      studentId: rollNorm,
+      seq: seqMatch ? Number(seqMatch[1]) || defaultNextSeq : defaultNextSeq,
+      isExplicitId: true,
+    };
+  }
+
+  const seq = findNextUnusedStudentSeq(existingStudents, instCode, year, defaultNextSeq);
+  return {
+    studentId: generateStudentId(instCode, year, seq),
+    seq,
+    isExplicitId: false,
+  };
+}
+
 export function generateShareCode(length = 6): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = '';

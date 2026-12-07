@@ -37,14 +37,13 @@ import {
   classifyClanTier,
   collectExcludedQuestionPrompts,
   computeAdaptiveSectionTargets,
-  dedupeNonRepeatingQuestions,
 } from '../utils/clanAndAdaptive';
 import {
   computeAttemptXpGain,
 } from '../utils/leveling';
 import {
-  buildAdaptiveHapRetakeQuestions,
   decideAdaptiveDifficulty,
+  resolveNonRepeatingQuizQuestions,
 } from '../utils/hapAdaptiveFallback';
 import {
   computeStudentCurriculumProgress,
@@ -117,6 +116,7 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
   const {
     currentUser,
     institute,
+    quizzes,
     attempts,
     studyDocs,
     saveQuiz,
@@ -443,6 +443,7 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
         topicIds: resolvedTopicIds,
         topicTitles: resolvedTopicTitles,
         extraQuestions: quiz.questions,
+        quizzes,
       });
       const adaptiveTargets = computeAdaptiveSectionTargets(
         [liveAttempt, ...matchingPrior],
@@ -476,13 +477,12 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
         }
       );
 
-      let freshQuestions =
-        res.ok && res.data?.questions?.length
-          ? dedupeNonRepeatingQuestions(res.data.questions, excludeQuestions)
-          : [];
-
-      if (freshQuestions.length < Math.min(4, quiz.questions.length)) {
-        const curatedFallback = buildAdaptiveHapRetakeQuestions({
+      const resolved = resolveNonRepeatingQuizQuestions({
+        aiQuestions: res.ok && res.data?.questions?.length ? res.data.questions : [],
+        excludeQuestions,
+        desiredCount: quiz.questions.length,
+        extraExcludedQuestions: quiz.questions,
+        fallbackOptions: {
           quiz,
           docId: resolvedDocId,
           topicIds: resolvedTopicIds,
@@ -490,13 +490,11 @@ export const QuizPlayerAndResults: React.FC<QuizPlayerProps> = ({
           subject: quiz.params.subject,
           chapter: quiz.params.chapter,
           previousAttempts: [liveAttempt, ...matchingPrior],
-          desiredCount: quiz.questions.length,
           preferredDifficulty: recommendedDifficulty,
-        });
-        if (curatedFallback.questions.length > 0) {
-          freshQuestions = curatedFallback.questions;
-        }
-      }
+          quizzes,
+        },
+      });
+      const freshQuestions = resolved.questions;
 
       if (freshQuestions.length === 0) {
         addToast('error', res.error || 'Could not generate adaptive retake quiz.');

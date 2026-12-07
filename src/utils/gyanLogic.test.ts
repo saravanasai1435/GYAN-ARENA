@@ -4,10 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_STUDENT_PASSWORD,
+  computeMissingSequenceIds,
+  findNextUnusedStudentSeq,
   generateStudentId,
   generateSafePassword,
   getLegacyKvsrDefaultPasswords,
   normalizeStudentIdInput,
+  resolveRequestedStudentId,
   studentIdToSyntheticEmail,
   validateDisplayName,
   getPasswordStrength,
@@ -86,10 +89,12 @@ import {
   computeAdaptiveSectionTargets,
   dedupeNonRepeatingQuestions,
   getNextClanProgression,
+  normalizeQuestionStemKey,
   stepUpDifficulty,
 } from './clanAndAdaptive';
 import { looksLikeHtmlResponse, parseJsonResponseSafe, toNetlifyFunctionFallbackUrl } from './safeJson';
 import netlifyApiHandler from '../../netlify/functions/api';
+import { handleCloudflareApiRequest } from '../../functions/api/[[route]]';
 import {
   ALL_HAP_CURATED_QUESTIONS,
   HAP_CHAPTER_SEEDS,
@@ -99,6 +104,7 @@ import {
 import {
   buildAdaptiveHapRetakeQuestions,
   decideAdaptiveDifficulty,
+  resolveNonRepeatingQuizQuestions,
 } from './hapAdaptiveFallback';
 import {
   clearFastCacheSnapshot,
@@ -153,6 +159,57 @@ test('studentIdToSyntheticEmail and normalizeStudentIdInput normalize ID variant
   assert.equal(normalizeStudentIdInput('Y26BPH140005'), 'KVSR-2026-0005');
   assert.equal(normalizeStudentIdInput('BPH01-2026-42'), 'BPH01-2026-0042');
   assert.equal(studentIdToSyntheticEmail('Y26BPH140005'), 'kvsr-2026-0005@students.quizforge.local');
+});
+
+test('computeMissingSequenceIds & resolveRequestedStudentId detect missing IDs and prevent ID collisions cleanly', () => {
+  const roster = [
+    { role: 'student', studentId: 'KVSR-2026-0002', fullName: 'Ram Tejeswar' },
+    { role: 'student', studentId: 'KVSR-2026-0003', fullName: 'Sai Sri Harsha' },
+    { role: 'student', studentId: 'KVSR-2026-0004', fullName: 'Tejasri' },
+  ];
+
+  // Missing 0001 and 0005 in a 5-student expected window
+  assert.deepEqual(computeMissingSequenceIds(roster, 'KVSR', 2026, 5), [
+    'KVSR-2026-0001',
+    'KVSR-2026-0005',
+  ]);
+
+  // Sequence helper skips over used IDs
+  assert.equal(findNextUnusedStudentSeq(roster, 'KVSR', 2026, 2), 5);
+
+  // Entering official roll Y26BPH140001 restores missing KVSR-2026-0001 automatically
+  const restored = resolveRequestedStudentId({
+    instCode: 'KVSR',
+    year: 2026,
+    rollNo: 'Y26BPH140001',
+    existingStudents: roster,
+    defaultNextSeq: 5,
+  });
+  assert.equal(restored.studentId, 'KVSR-2026-0001');
+  assert.equal(restored.isExplicitId, true);
+  assert.equal(restored.conflictError, undefined);
+
+  // Requesting an active ID returns a helpful conflict message
+  const duplicate = resolveRequestedStudentId({
+    instCode: 'KVSR',
+    year: 2026,
+    requestedStudentId: 'KVSR-2026-0004',
+    rollNo: 'R-4',
+    existingStudents: roster,
+    defaultNextSeq: 5,
+  });
+  assert.ok(duplicate.conflictError?.includes('Tejasri'));
+
+  // Leaving Student ID blank with custom roll auto-assigns next unused sequence
+  const autoNext = resolveRequestedStudentId({
+    instCode: 'KVSR',
+    year: 2026,
+    rollNo: 'R-221',
+    existingStudents: roster,
+    defaultNextSeq: 4,
+  });
+  assert.equal(autoNext.studentId, 'KVSR-2026-0005');
+  assert.equal(autoNext.isExplicitId, false);
 });
 
 test('validateDisplayName enforces length and profanity filter', () => {
@@ -2802,6 +2859,215 @@ test('Pre-authorized teachers (smeeravali27@gmail.com & chnb137@gmail.com) resol
   assert.ok(emailToStaffInviteId('Smeeravali27@Gmail.com').startsWith('inv_'));
   assert.equal(emailToStaffInviteId('Smeeravali27@Gmail.com'), emailToStaffInviteId('smeeravali27@gmail.com'));
 });
+
+test('Non-repeating questions never repeat across 4+ retakes, reject AI repeats, and escalate aced topic difficulty', () => {
+  const bundle = buildCanonicalHapSeedBundle({
+    instituteId: 'inst_kvsr',
+    instituteAdminUid: 'adm_kvsr',
+    staffUid: 'teacher_1',
+    staffName: 'KVSR Faculty',
+    batchIds: ['b_1'],
+    teacherIds: ['teacher_1'],
+    studentIds: ['stu_1'],
+  });
+  const baseQuiz = bundle.quizzes[0];
+  const topicId = baseQuiz.topicIds?.[0] || HAP_CHAPTER_SEEDS[0].topics[0].id;
+  const topicTitle = HAP_CHAPTER_SEEDS[0].topics[0].title;
+
+  const seenKeys = new Set<string>();
+  const priorAttempts: Attempt[] = [];
+  const savedQuizzes: Quiz[] = [baseQuiz];
+
+  // Attempt 1 record (omits questionText on answer 0 to verify quizzes[] lookup)
+  for (const q of baseQuiz.questions) {
+    seenKeys.add(normalizeQuestionStemKey(q.question));
+  }
+  priorAttempts.push({
+    id: 'att_r1',
+    instituteId: 'inst_kvsr',
+    instituteAdminUid: 'adm_kvsr',
+    userId: 'stu_1',
+    quizId: baseQuiz.id,
+    quizTitle: baseQuiz.title,
+    source: 'doc_topic',
+    mode: 'exam',
+    docId: baseQuiz.docId,
+    topicIds: [topicId],
+    topicTitles: [topicTitle],
+    params: baseQuiz.params,
+    score: baseQuiz.questions.length,
+    maxScore: baseQuiz.questions.length,
+    accuracy: 100,
+    timeTakenSec: 90,
+    answers: baseQuiz.questions.map((q, idx) => ({
+      questionId: q.id,
+      ...(idx === 0 ? {} : { questionText: q.question }),
+      selectedAnswer: q.correctAnswer,
+      correctAnswer: q.correctAnswer,
+      correct: true,
+      subject: q.subject,
+      chapter: q.chapter,
+      topic: topicTitle,
+      difficulty: 'Easy',
+      bloomLevel: q.bloomLevel,
+      type: q.type,
+      timeSpentSec: 12,
+    })),
+    createdAt: '2026-12-01T08:00:00Z',
+  });
+
+  // 1) Simulate AI echoing old questions AND a lazy "[Applied Case · Set #2]" paraphrase
+  const excludeList = collectExcludedQuestionPrompts(priorAttempts, {
+    quizId: baseQuiz.id,
+    docId: baseQuiz.docId,
+    topicIds: [topicId],
+    topicTitles: [topicTitle],
+    quizzes: savedQuizzes,
+  });
+  assert.ok(excludeList.some((p) => p === baseQuiz.questions[0].question));
+
+  const lazyAiQuestions = [
+    { ...baseQuiz.questions[0] },
+    {
+      ...baseQuiz.questions[1],
+      question: `[Applied Case · Set #2] ${baseQuiz.questions[1].question}`,
+    },
+  ];
+  const strictDeduped = dedupeNonRepeatingQuestions(lazyAiQuestions, excludeList);
+  assert.equal(strictDeduped.length, 0);
+
+  // Run 4 consecutive retakes via resolveNonRepeatingQuizQuestions and assert ZERO repeats
+  for (let round = 2; round <= 5; round++) {
+    const roundExcluded = collectExcludedQuestionPrompts(priorAttempts, {
+      docId: baseQuiz.docId,
+      topicIds: [topicId],
+      topicTitles: [topicTitle],
+      quizzes: savedQuizzes,
+    });
+
+    const resolved = resolveNonRepeatingQuizQuestions({
+      aiQuestions: lazyAiQuestions,
+      excludeQuestions: roundExcluded,
+      desiredCount: 5,
+      fallbackOptions: {
+        docId: baseQuiz.docId,
+        topicIds: [topicId],
+        topicTitles: [topicTitle],
+        subject: baseQuiz.params.subject,
+        chapter: baseQuiz.params.chapter,
+        previousAttempts: priorAttempts,
+        quizzes: savedQuizzes,
+      },
+    });
+
+    assert.equal(resolved.questions.length, 5, `Expected 5 fresh questions on retake #${round}`);
+    for (const q of resolved.questions) {
+      const k = normalizeQuestionStemKey(q.question);
+      assert.equal(seenKeys.has(k), false, `Repeated stem on retake #${round}: ${q.question}`);
+      seenKeys.add(k);
+    }
+
+    const roundQuiz: Quiz = {
+      ...baseQuiz,
+      id: `quiz_round_${round}`,
+      questions: resolved.questions,
+      createdAt: `2026-12-01T0${round}:00:00Z`,
+    };
+    savedQuizzes.push(roundQuiz);
+    priorAttempts.push({
+      ...priorAttempts[0],
+      id: `att_r${round}`,
+      quizId: roundQuiz.id,
+      accuracy: 100,
+      answers: resolved.questions.map((q) => ({
+        questionId: q.id,
+        questionText: q.question,
+        selectedAnswer: q.correctAnswer,
+        correctAnswer: q.correctAnswer,
+        correct: true,
+        subject: q.subject,
+        chapter: q.chapter,
+        topic: topicTitle,
+        difficulty: q.difficulty,
+        bloomLevel: q.bloomLevel,
+        type: q.type,
+        timeSpentSec: 12,
+      })),
+      createdAt: `2026-12-01T0${round}:00:00Z`,
+    });
+  }
+
+  // Verify cumulative difficulty escalation on topics aced 2+ times
+  const targetsAfterTwoAces = computeAdaptiveSectionTargets(priorAttempts.slice(0, 2), 5);
+  assert.equal(targetsAfterTwoAces.length > 0, true);
+  assert.equal(targetsAfterTwoAces[0].action, 'step_up');
+  assert.equal(targetsAfterTwoAces[0].targetDifficulty, 'Hard');
+  assert.equal(targetsAfterTwoAces[0].acedCount, 2);
+  assert.equal(targetsAfterTwoAces[0].targetBloom, 'Evaluate');
+  assert.equal(decideAdaptiveDifficulty(priorAttempts.slice(0, 2)), 'Hard');
+});
+
+test('Cloudflare Pages Functions API handler and deployment assets are configured cleanly', async () => {
+  const wranglerRaw = fs.readFileSync(path.resolve(process.cwd(), 'wrangler.toml'), 'utf8');
+  assert.match(wranglerRaw, /pages_build_output_dir\s*=\s*"dist"/);
+  assert.match(wranglerRaw, /compatibility_flags\s*=\s*\["nodejs_compat"\]/);
+
+  const routesRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/_routes.json'), 'utf8');
+  const routesJson = JSON.parse(routesRaw) as { version: number; include: string[] };
+  assert.equal(routesJson.version, 1);
+  assert.equal(routesJson.include.includes('/api/*'), true);
+
+  const headersRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/_headers'), 'utf8');
+  assert.match(headersRaw, /X-Content-Type-Options:\s*nosniff/);
+
+  // 1) GET /api/health bridges Cloudflare env cleanly
+  const healthRes = await handleCloudflareApiRequest(
+    new Request('https://kvsr-happy-learn.pages.dev/api/health', { method: 'GET' }),
+    { AI_PROVIDER_PRIORITY: 'google,openrouter,nvidia' }
+  );
+  assert.equal(healthRes.status, 200);
+  const healthJson = (await healthRes.json()) as { ok: boolean; runtime: string };
+  assert.equal(healthJson.ok, true);
+  assert.equal(healthJson.runtime, 'cloudflare-pages-function');
+
+  // 2) OPTIONS returns 204 CORS preflight
+  const corsRes = await handleCloudflareApiRequest(
+    new Request('https://kvsr-happy-learn.pages.dev/api/ai/generate-quiz', { method: 'OPTIONS' })
+  );
+  assert.equal(corsRes.status, 204);
+
+  // 3) Battle room GET returns serverless notice JSON (never HTML)
+  const roomsRes = await handleCloudflareApiRequest(
+    new Request('https://kvsr-happy-learn.pages.dev/api/battle/rooms', { method: 'GET' })
+  );
+  assert.equal(roomsRes.status, 200);
+  const roomsJson = (await roomsRes.json()) as { rooms: unknown[]; serverlessNotice: string };
+  assert.equal(Array.isArray(roomsJson.rooms), true);
+  assert.ok(roomsJson.serverlessNotice.includes('Node.js'));
+
+  // 4) POST /api/ai/generate-quiz validates required body
+  const badQuizRes = await handleCloudflareApiRequest(
+    new Request('https://kvsr-happy-learn.pages.dev/api/ai/generate-quiz', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+  );
+  assert.equal(badQuizRes.status, 400);
+  const badQuizJson = (await badQuizRes.json()) as { error: string };
+  assert.ok(badQuizJson.error.includes('Quiz parameters'));
+
+  // 5) Unknown route returns 404 JSON
+  const notFoundRes = await handleCloudflareApiRequest(
+    new Request('https://kvsr-happy-learn.pages.dev/api/does-not-exist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+  );
+  assert.equal(notFoundRes.status, 404);
+});
+
 
 
 

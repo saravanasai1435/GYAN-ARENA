@@ -28,6 +28,7 @@ import { NO_DEADLINE_ISO } from '../data/hapCurriculum';
 import {
   buildAdaptiveHapRetakeQuestions,
   decideAdaptiveDifficulty,
+  resolveNonRepeatingQuizQuestions,
 } from '../utils/hapAdaptiveFallback';
 import type {
   Assignment,
@@ -56,8 +57,8 @@ import {
   summarizeTopicScores,
 } from '../utils/docTopics';
 import {
+  collectExcludedQuestionPrompts,
   computeAdaptiveSectionTargets,
-  dedupeNonRepeatingQuestions,
 } from '../utils/clanAndAdaptive';
 import {
   computeProgressiveStageCounts,
@@ -113,6 +114,7 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
     institute,
     users,
     batches,
+    quizzes,
     attempts,
     studyDocs,
     saveStudyDoc,
@@ -653,12 +655,20 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
     );
     const topicTitles = selectedTopics.map((t) => t.title);
     const myAllAttempts = attempts.filter((a) => a.userId === currentUser.uid);
-    const excludeQuestions = extractPreviouslyAskedQuestions(
+    const excludeFromDoc = extractPreviouslyAskedQuestions(
       myAllAttempts,
       selectedDoc.id,
       selectedTopics.map((t) => t.id),
-      topicTitles
+      topicTitles,
+      quizzes
     );
+    const excludeFromTopics = collectExcludedQuestionPrompts(myAllAttempts, {
+      docId: selectedDoc.id,
+      topicIds: selectedTopics.map((t) => t.id),
+      topicTitles,
+      quizzes,
+    });
+    const excludeQuestions = Array.from(new Set([...excludeFromDoc, ...excludeFromTopics])).slice(0, 120);
     const topicPriorAttempts = myAllAttempts.filter((att) =>
       selectedTopics.some((t) => attemptMatchesTopic(att, selectedDoc, t))
     );
@@ -710,26 +720,22 @@ export const StudyDocsView: React.FC<StudyDocsViewProps> = ({
         }
       );
 
-      let generatedQuestions =
-        res.ok && res.data?.questions?.length
-          ? dedupeNonRepeatingQuestions(res.data.questions, excludeQuestions)
-          : [];
-
-      if (generatedQuestions.length < Math.min(4, qCount)) {
-        const curatedFallback = buildAdaptiveHapRetakeQuestions({
+      const resolved = resolveNonRepeatingQuizQuestions({
+        aiQuestions: res.ok && res.data?.questions?.length ? res.data.questions : [],
+        excludeQuestions,
+        desiredCount: qCount,
+        fallbackOptions: {
           docId: selectedDoc.id,
           topicIds: selectedTopics.map((t) => t.id),
           topicTitles,
           subject: selectedDoc.subject,
           chapter: selectedDoc.chapter,
           previousAttempts: topicPriorAttempts,
-          desiredCount: qCount,
           preferredDifficulty: adaptiveDifficulty,
-        });
-        if (curatedFallback.questions.length > 0) {
-          generatedQuestions = curatedFallback.questions;
-        }
-      }
+          quizzes,
+        },
+      });
+      const generatedQuestions = resolved.questions;
 
       if (generatedQuestions.length === 0) {
         setStuError(res.error || 'Could not generate quiz from selected topics.');

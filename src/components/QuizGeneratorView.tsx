@@ -18,6 +18,10 @@ import {
   dedupeNonRepeatingQuestions,
 } from '../utils/clanAndAdaptive';
 import { buildTopicsSourceContent, getAccessibleStudyDocs } from '../utils/docTopics';
+import {
+  decideAdaptiveDifficulty,
+  resolveNonRepeatingQuizQuestions,
+} from '../utils/hapAdaptiveFallback';
 import { computeProgressiveStageCounts } from '../utils/quizScoring';
 import { safeFetchJson } from '../utils/safeJson';
 
@@ -55,7 +59,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
   initialTopicPrompt,
   onLaunchQuiz,
 }) => {
-  const { currentUser, institute, batches, attempts, studyDocs, saveQuiz, addToast } = useApp();
+  const { currentUser, institute, batches, quizzes, attempts, studyDocs, saveQuiz, addToast } = useApp();
 
   const studentBatches = useMemo(
     () => batches.filter((b) => currentUser?.batchIds.includes(b.id)),
@@ -198,9 +202,21 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
     setError('');
     setGenerating(true);
 
+    const myPriorAttempts = currentUser
+      ? attempts.filter(
+          (a) =>
+            a.userId === currentUser.uid &&
+            ((activeDocMeta && a.docId === activeDocMeta.docId) ||
+              (a.params.subject === subject && a.params.chapter === chapter))
+        )
+      : [];
+    const effectiveDifficulty: QuizDifficultyParam =
+      difficulty === 'Mixed' && myPriorAttempts.length > 0
+        ? decideAdaptiveDifficulty(myPriorAttempts)
+        : difficulty;
     const params: QuizParams = {
       numQuestions,
-      difficulty,
+      difficulty: effectiveDifficulty,
       questionTypes,
       subject,
       chapter,
@@ -213,18 +229,11 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
       language,
     };
 
-    const myPriorAttempts = currentUser
-      ? attempts.filter(
-          (a) =>
-            a.userId === currentUser.uid &&
-            ((activeDocMeta && a.docId === activeDocMeta.docId) ||
-              (a.params.subject === subject && a.params.chapter === chapter))
-        )
-      : [];
     const excludeQuestions = collectExcludedQuestionPrompts(myPriorAttempts, {
       docId: activeDocMeta?.docId,
       topicIds: activeDocMeta?.topicIds,
       topicTitles: activeDocMeta?.topicTitles,
+      quizzes,
     });
     const adaptiveTargets = computeAdaptiveSectionTargets(myPriorAttempts, numQuestions);
 
@@ -248,13 +257,38 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
           attemptNumber: myPriorAttempts.length + 1,
         }),
       });
-      const rawQuestions = res.data?.questions;
-      if (!res.ok || !rawQuestions) {
-        setError(res.error || 'Quiz generation failed.');
+      const rawQuestions = res.data?.questions || [];
+      let generatedQuestions = dedupeNonRepeatingQuestions(rawQuestions, excludeQuestions);
+
+      if (activeDocMeta && generatedQuestions.length < numQuestions) {
+        const resolved = resolveNonRepeatingQuizQuestions({
+          aiQuestions: rawQuestions,
+          excludeQuestions,
+          desiredCount: numQuestions,
+          fallbackOptions: {
+            docId: activeDocMeta.docId,
+            topicIds: activeDocMeta.topicIds,
+            topicTitles: activeDocMeta.topicTitles,
+            subject,
+            chapter,
+            previousAttempts: myPriorAttempts,
+            preferredDifficulty: effectiveDifficulty,
+            quizzes,
+          },
+        });
+        if (resolved.questions.length > 0) {
+          generatedQuestions = resolved.questions;
+        }
+      }
+
+      if (generatedQuestions.length === 0) {
+        setError(
+          res.error ||
+            'All generated questions matched previously asked questions. Try pasting additional material or picking another topic.'
+        );
         setGenerating(false);
         return;
       }
-      const generatedQuestions = dedupeNonRepeatingQuestions(rawQuestions, excludeQuestions);
 
       const newQuiz: Quiz = {
         id: `quiz_${Date.now()}`,
@@ -269,7 +303,7 @@ export const QuizGeneratorView: React.FC<QuizGeneratorViewProps> = ({
         createdAt: new Date().toISOString(),
       };
       await saveQuiz(newQuiz);
-      addToast('success', `Generated ${newQuiz.questions.length} tagged questions.`);
+      addToast('success', `Generated ${newQuiz.questions.length} non-repeating ${effectiveDifficulty} questions.`);
       setGenerating(false);
       onLaunchQuiz(newQuiz, playMode, activeDocMeta || undefined);
     } catch (err) {

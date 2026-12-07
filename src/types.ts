@@ -185,6 +185,8 @@ export interface AdaptiveSectionTarget {
   targetDifficulty: DifficultyLevel;
   questionCount: number;
   missedConcepts?: string[];
+  acedCount?: number;
+  targetBloom?: BloomLevel;
 }
 
 export interface Attempt {

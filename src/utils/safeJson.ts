@@ -38,7 +38,7 @@ export function parseJsonResponseSafe<T = Record<string, unknown>>(
       status,
       data: null,
       error:
-        'API endpoint returned an HTML page instead of JSON. Verify the backend server or Netlify Functions API route is active.',
+        'API endpoint returned an HTML page instead of JSON. Verify the backend server, Cloudflare Pages Functions, or Netlify Functions API route is active.',
     };
   }
 

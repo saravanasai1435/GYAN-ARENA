@@ -143,15 +143,35 @@ export function summarizeTopicScores(doc: StudyDoc, attempts: Attempt[]): TopicA
   });
 }
 
+function normalizeDocPromptKey(text: string): string {
+  return (text || '')
+    .replace(/^\s*(?:q(?:uestion)?\s*\d+[\).:\-\s]+|\d+[\).:\-\s]+)/i, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function extractPreviouslyAskedQuestions(
   attempts: Attempt[],
   docId?: string,
   topicIds?: string[],
-  topicTitles?: string[]
+  topicTitles?: string[],
+  quizzes?: Array<{ id: string; questions: Array<{ question: string }> }>
 ): string[] {
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   const topicIdSet = new Set(topicIds || []);
   const titleSet = new Set((topicTitles || []).map((t) => t.trim().toLowerCase()));
+  const quizMap = new Map((quizzes || []).map((q) => [q.id, q]));
+
+  const addPrompt = (raw: string | undefined) => {
+    const qText = (raw || '').trim();
+    if (!qText || qText.length < 6) return;
+    const key = normalizeDocPromptKey(qText);
+    if (key && !seen.has(key)) {
+      seen.set(key, qText);
+    }
+  };
 
   for (const att of attempts) {
     const docMatches = docId ? att.docId === docId : true;
@@ -164,14 +184,17 @@ export function extractPreviouslyAskedQuestions(
 
     if (!docMatches && !topicMatches) continue;
     for (const ans of att.answers) {
-      const qText = (ans.questionText || '').trim();
-      if (qText && qText.length >= 6) {
-        seen.add(qText);
+      addPrompt(ans.questionText);
+    }
+    const matchedQuiz = quizMap.get(att.quizId);
+    if (matchedQuiz) {
+      for (const q of matchedQuiz.questions) {
+        addPrompt(q.question);
       }
     }
   }
 
-  return Array.from(seen).slice(-40);
+  return Array.from(seen.values()).slice(-120);
 }
 
 export type TopicCompletionStatus = 'completed' | 'needs_retry' | 'not_started';

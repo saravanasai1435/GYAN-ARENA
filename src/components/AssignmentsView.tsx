@@ -7,12 +7,12 @@ import {
   buildSuggestedFacultyReviewDraft,
   collectExcludedQuestionPrompts,
   computeAdaptiveSectionTargets,
-  dedupeNonRepeatingQuestions,
 } from '../utils/clanAndAdaptive';
 import { NO_DEADLINE_ISO } from '../data/hapCurriculum';
 import {
   buildAdaptiveHapRetakeQuestions,
   decideAdaptiveDifficulty,
+  resolveNonRepeatingQuizQuestions,
 } from '../utils/hapAdaptiveFallback';
 import { downloadCsvFile, exportRowsToCsv } from '../utils/csvAndExport';
 import { buildTopicsSourceContent, getAccessibleStudyDocs } from '../utils/docTopics';
@@ -265,6 +265,7 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
         topicIds: assignment.topicIds || baseQuiz.topicIds,
         topicTitles: assignment.topicTitles,
         extraQuestions: baseQuiz.questions,
+        quizzes,
       });
       const adaptiveTargets = computeAdaptiveSectionTargets(
         myPriorAttempts,
@@ -293,13 +294,12 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
         }
       );
 
-      let freshQuestions =
-        res.ok && res.data?.questions?.length
-          ? dedupeNonRepeatingQuestions(res.data.questions, excludeQuestions)
-          : [];
-
-      if (freshQuestions.length < Math.min(4, baseQuiz.questions.length)) {
-        const curatedFallback = buildAdaptiveHapRetakeQuestions({
+      const resolved = resolveNonRepeatingQuizQuestions({
+        aiQuestions: res.ok && res.data?.questions?.length ? res.data.questions : [],
+        excludeQuestions,
+        desiredCount: baseQuiz.questions.length,
+        extraExcludedQuestions: baseQuiz.questions,
+        fallbackOptions: {
           quiz: baseQuiz,
           docId: assignment.docId || baseQuiz.docId,
           topicIds: assignment.topicIds || baseQuiz.topicIds,
@@ -307,13 +307,11 @@ export const AssignmentsView: React.FC<AssignmentsViewProps> = ({ onStartAssignm
           subject: baseQuiz.params.subject,
           chapter: baseQuiz.params.chapter,
           previousAttempts: myPriorAttempts,
-          desiredCount: baseQuiz.questions.length,
           preferredDifficulty: nextDifficulty,
-        });
-        if (curatedFallback.questions.length > 0) {
-          freshQuestions = curatedFallback.questions;
-        }
-      }
+          quizzes,
+        },
+      });
+      const freshQuestions = resolved.questions;
 
       if (freshQuestions.length === 0) {
         addToast('error', res.error || 'Could not generate fresh adaptive questions.');

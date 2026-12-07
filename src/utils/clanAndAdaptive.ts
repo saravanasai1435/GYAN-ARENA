@@ -587,8 +587,10 @@ export function stepUpDifficulty(diff: DifficultyLevel): DifficultyLevel {
   return 'Hard';
 }
 
-function normalizePromptKey(text: string): string {
-  return text
+export function normalizeQuestionStemKey(text: string): string {
+  return (text || '')
+    .replace(/^\s*(?:\[(?:Clinical Evaluation|Mechanism Analysis|Applied Case|Concept Review)\s*·\s*Set\s*#\d+\]\s*)+/i, '')
+    .replace(/^\s*(?:q(?:uestion)?\s*\d+[\).:\-\s]+|\d+[\).:\-\s]+)/i, '')
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -603,22 +605,37 @@ export function collectExcludedQuestionPrompts(
     topicIds?: string[];
     topicTitles?: string[];
     extraQuestions?: QuizQuestion[];
+    quizzes?: Quiz[];
   } = {}
 ): string[] {
   const seenMap = new Map<string, string>();
   const topicIdSet = new Set(options.topicIds || []);
   const topicTitleSet = new Set((options.topicTitles || []).map((t) => t.trim().toLowerCase()));
+  const quizById = new Map<string, Quiz>();
+  for (const qz of options.quizzes || []) {
+    quizById.set(qz.id, qz);
+  }
 
   const addPrompt = (raw: string | undefined) => {
     const trimmed = (raw || '').trim();
     if (trimmed.length < 6) return;
-    const key = normalizePromptKey(trimmed);
+    const key = normalizeQuestionStemKey(trimmed);
     if (key && !seenMap.has(key)) {
       seenMap.set(key, trimmed);
     }
   };
 
-  for (const att of attempts) {
+  // Extra questions (e.g. current quiz being retaken) are added first so they are never truncated out
+  for (const q of options.extraQuestions || []) {
+    addPrompt(q.question);
+  }
+
+  // Sort most recent attempts first so recent prompts always survive truncation
+  const sortedDesc = [...attempts].sort(
+    (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+  );
+
+  for (const att of sortedDesc) {
     const matchesQuiz = options.quizId ? att.quizId === options.quizId : false;
     const matchesDoc = options.docId ? att.docId === options.docId : false;
     const matchesTopics =
@@ -633,13 +650,100 @@ export function collectExcludedQuestionPrompts(
     for (const ans of att.answers) {
       addPrompt(ans.questionText);
     }
+    const matchedQuiz = quizById.get(att.quizId);
+    if (matchedQuiz) {
+      for (const q of matchedQuiz.questions) {
+        addPrompt(q.question);
+      }
+    }
   }
 
-  for (const q of options.extraQuestions || []) {
-    addPrompt(q.question);
+  return Array.from(seenMap.values()).slice(0, 120);
+}
+
+export interface TopicMasteryRecord {
+  topic: string;
+  acedCount: number;
+  highestAcedDifficulty: DifficultyLevel | null;
+  highestCorrectDifficulty: DifficultyLevel | null;
+}
+
+export function computeTopicMasteryHistory(
+  previousAttempts: Attempt[]
+): Map<string, TopicMasteryRecord> {
+  const diffOrder: Record<DifficultyLevel, number> = { Easy: 1, Medium: 2, Hard: 3 };
+  const history = new Map<string, TopicMasteryRecord>();
+
+  const sortedAsc = [...previousAttempts].sort(
+    (a, b) => (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0)
+  );
+
+  for (const att of sortedAsc) {
+    if (!att.answers || att.answers.length === 0) continue;
+    const perAttemptTopic = new Map<
+      string,
+      {
+        topicLabel: string;
+        total: number;
+        correct: number;
+        correctDiffs: DifficultyLevel[];
+      }
+    >();
+
+    for (const ans of att.answers) {
+      const label = (ans.topic || ans.chapter || att.params.topic || 'Core Concepts').trim();
+      const key = label.toLowerCase();
+      const bucket = perAttemptTopic.get(key) ?? {
+        topicLabel: label,
+        total: 0,
+        correct: 0,
+        correctDiffs: [],
+      };
+      bucket.total += 1;
+      if (ans.correct) {
+        bucket.correct += 1;
+        bucket.correctDiffs.push(ans.difficulty || 'Medium');
+      }
+      perAttemptTopic.set(key, bucket);
+    }
+
+    for (const [key, bucket] of perAttemptTopic.entries()) {
+      const existing = history.get(key) ?? {
+        topic: bucket.topicLabel,
+        acedCount: 0,
+        highestAcedDifficulty: null,
+        highestCorrectDifficulty: null,
+      };
+      const topicAcc = bucket.total > 0 ? (bucket.correct / bucket.total) * 100 : 0;
+      const highestCorrectInAtt =
+        bucket.correctDiffs.length > 0
+          ? [...bucket.correctDiffs].sort((a, b) => diffOrder[b] - diffOrder[a])[0]
+          : null;
+
+      if (
+        highestCorrectInAtt &&
+        (!existing.highestCorrectDifficulty ||
+          diffOrder[highestCorrectInAtt] > diffOrder[existing.highestCorrectDifficulty])
+      ) {
+        existing.highestCorrectDifficulty = highestCorrectInAtt;
+      }
+
+      // Topic is considered "aced" on this attempt when >= 80% (or all questions right)
+      if (bucket.total > 0 && (bucket.correct === bucket.total || topicAcc >= 80)) {
+        existing.acedCount += 1;
+        const acedDiff = highestCorrectInAtt || 'Medium';
+        if (
+          !existing.highestAcedDifficulty ||
+          diffOrder[acedDiff] > diffOrder[existing.highestAcedDifficulty]
+        ) {
+          existing.highestAcedDifficulty = acedDiff;
+        }
+      }
+      history.set(key, existing);
+    }
   }
 
-  return Array.from(seenMap.values()).slice(-60);
+  return history;
 }
 
 export function computeAdaptiveSectionTargets(
@@ -648,11 +752,13 @@ export function computeAdaptiveSectionTargets(
 ): AdaptiveSectionTarget[] {
   if (!previousAttempts || previousAttempts.length === 0) return [];
 
-  const latest = [...previousAttempts].sort(
+  const sortedDesc = [...previousAttempts].sort(
     (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
-  )[0];
+  );
+  const latest = sortedDesc[0];
   if (!latest || !latest.answers || latest.answers.length === 0) return [];
 
+  const masteryHistory = computeTopicMasteryHistory(previousAttempts);
   const diffOrder: Record<DifficultyLevel, number> = { Easy: 1, Medium: 2, Hard: 3 };
   const bySection = new Map<
     string,
@@ -686,6 +792,9 @@ export function computeAdaptiveSectionTargets(
   const rawTargets: AdaptiveSectionTarget[] = [];
 
   for (const [topic, bucket] of bySection.entries()) {
+    const hist = masteryHistory.get(topic.trim().toLowerCase());
+    const acedCount = hist?.acedCount ?? 0;
+
     if (bucket.wrongDiffs.length > 0) {
       // Keep SAME difficulty level for wrongly answered questions (non-repeating new questions)
       const sameDiff =
@@ -700,21 +809,71 @@ export function computeAdaptiveSectionTargets(
         targetDifficulty: sameDiff,
         questionCount: bucket.wrongDiffs.length,
         missedConcepts: bucket.missedConcepts.slice(0, 3),
+        ...(acedCount > 0 ? { acedCount } : {}),
       });
     }
 
     if (bucket.correctDiffs.length > 0) {
-      // Slightly increase difficulty for sections answered correctly on previous quiz
-      const highestCorrectDiff = [...bucket.correctDiffs].sort(
-        (a, b) => diffOrder[b] - diffOrder[a]
-      )[0] || 'Easy';
+      // Step up difficulty for sections answered correctly; accumulate mastery across prior aced attempts
+      const latestHighestCorrect =
+        [...bucket.correctDiffs].sort((a, b) => diffOrder[b] - diffOrder[a])[0] || 'Easy';
+      let baselineDiff = latestHighestCorrect;
+      if (
+        hist?.highestAcedDifficulty &&
+        diffOrder[hist.highestAcedDifficulty] > diffOrder[baselineDiff]
+      ) {
+        baselineDiff = hist.highestAcedDifficulty;
+      }
+
+      let targetDiff = stepUpDifficulty(baselineDiff);
+      // If a topic was aced 2+ times before and still below Hard, guarantee escalation to Hard
+      if (acedCount >= 2 && targetDiff !== 'Hard') {
+        targetDiff = 'Hard';
+      }
+
+      const targetBloom =
+        targetDiff === 'Hard'
+          ? acedCount >= 2
+            ? 'Evaluate'
+            : 'Analyze'
+          : targetDiff === 'Medium'
+            ? 'Apply'
+            : 'Understand';
+
       rawTargets.push({
         topic,
-        sectionLabel: `${topic} (Mastered ${bucket.correctDiffs.length})`,
+        sectionLabel:
+          acedCount >= 2
+            ? `${topic} (Aced ${acedCount}x — Escalated to ${targetDiff}/${targetBloom})`
+            : `${topic} (Mastered ${bucket.correctDiffs.length})`,
         action: 'step_up',
-        previousDifficulty: highestCorrectDiff,
-        targetDifficulty: stepUpDifficulty(highestCorrectDiff),
+        previousDifficulty: baselineDiff,
+        targetDifficulty: targetDiff,
         questionCount: bucket.correctDiffs.length,
+        acedCount,
+        targetBloom,
+      });
+    }
+  }
+
+  // Also carry forward topics previously aced on earlier attempts even if absent from latest attempt
+  for (const [topicLower, hist] of masteryHistory.entries()) {
+    const alreadyCovered = Array.from(bySection.keys()).some(
+      (k) => k.trim().toLowerCase() === topicLower
+    );
+    if (!alreadyCovered && hist.acedCount > 0) {
+      const prevDiff = hist.highestAcedDifficulty || 'Easy';
+      const targetDiff =
+        hist.acedCount >= 2 ? 'Hard' : stepUpDifficulty(prevDiff);
+      rawTargets.push({
+        topic: hist.topic,
+        sectionLabel: `${hist.topic} (Previously Aced ${hist.acedCount}x — ${prevDiff} -> ${targetDiff})`,
+        action: 'step_up',
+        previousDifficulty: prevDiff,
+        targetDifficulty: targetDiff,
+        questionCount: 1,
+        acedCount: hist.acedCount,
+        targetBloom: targetDiff === 'Hard' ? 'Evaluate' : 'Apply',
       });
     }
   }
@@ -753,15 +912,15 @@ export function dedupeNonRepeatingQuestions(
   generatedQuestions: QuizQuestion[],
   excludedPrompts: string[]
 ): QuizQuestion[] {
-  const seen = new Set(excludedPrompts.map(normalizePromptKey).filter(Boolean));
+  const seen = new Set(excludedPrompts.map(normalizeQuestionStemKey).filter(Boolean));
   const out: QuizQuestion[] = [];
   for (const q of generatedQuestions) {
-    const key = normalizePromptKey(q.question || '');
+    const key = normalizeQuestionStemKey(q.question || '');
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(q);
   }
-  return out.length > 0 ? out : generatedQuestions;
+  return out;
 }
 
 export function buildQuizFallbackSourceText(quiz: Quiz, studyDocs: StudyDoc[]): string {

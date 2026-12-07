@@ -68,10 +68,12 @@ import type {
 import {
   canChangeDisplayName,
   DEFAULT_STUDENT_PASSWORD,
+  findNextUnusedStudentSeq,
   generateShareCode,
   generateStudentId,
   getLegacyKvsrDefaultPasswords,
   normalizeStudentIdInput,
+  resolveRequestedStudentId,
   studentIdToSyntheticEmail,
 } from '../utils/idGenerator';
 import { parseStudentsCsv, type CsvStudentRow } from '../utils/csvAndExport';
@@ -185,6 +187,7 @@ interface AppContextValue {
     fullName: string;
     rollNo: string;
     batchId: string;
+    studentId?: string;
     phone?: string;
     email?: string;
   }) => Promise<{ student?: UserProfile; error?: string }>;
@@ -1880,28 +1883,97 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     fullName: string;
     rollNo: string;
     batchId: string;
+    studentId?: string;
     phone?: string;
     email?: string;
   }): Promise<{ student?: UserProfile; error?: string }> => {
     if (!currentUserRecord || (currentUserRecord.role !== 'admin' && currentUserRecord.role !== 'teacher')) {
       return { error: 'Only institute staff can create students.' };
     }
-    const seq = getNextStudentSequence(data.users);
     const year = new Date().getFullYear();
-    const studentId = generateStudentId(data.institute.code, year, seq);
+    const resolved = resolveRequestedStudentId({
+      instCode: data.institute.code,
+      year,
+      requestedStudentId: payload.studentId,
+      rollNo: payload.rollNo,
+      existingStudents: data.users,
+      defaultNextSeq: getNextStudentSequence(data.users),
+    });
+    if (resolved.conflictError) {
+      return { error: resolved.conflictError };
+    }
+
     const defaultPassword = DEFAULT_STUDENT_PASSWORD;
     const batch = data.batches.find((b) => b.id === payload.batchId);
     const nowIso = new Date().toISOString();
+    const activeUids = new Set(data.users.map((u) => u.uid));
 
     const { secondaryAuth, cleanup } = getSecondaryAppAndAuth();
     let uid = '';
+    let studentId = resolved.studentId;
+    let seq = resolved.seq;
+    const maxAttempts = resolved.isExplicitId ? 1 : 30;
+
     try {
-      const syntheticEmail = studentIdToSyntheticEmail(studentId);
-      const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticEmail, defaultPassword);
-      uid = cred.user.uid;
-    } catch (err) {
-      await cleanup();
-      return { error: formatAuthError(err, 'Failed to create Firebase Auth student account.') };
+      for (let step = 0; step < maxAttempts; step += 1) {
+        if (!resolved.isExplicitId) {
+          seq = findNextUnusedStudentSeq(
+            data.users,
+            data.institute.code,
+            year,
+            step === 0 ? resolved.seq : seq + 1
+          );
+          studentId = generateStudentId(data.institute.code, year, seq);
+        }
+        const syntheticEmail = studentIdToSyntheticEmail(studentId);
+
+        try {
+          const cred = await createUserWithEmailAndPassword(secondaryAuth, syntheticEmail, defaultPassword);
+          uid = cred.user.uid;
+          break;
+        } catch (err) {
+          const raw = err instanceof Error ? err.message : String(err);
+          if (!raw.includes('auth/email-already-in-use')) {
+            return { error: formatAuthError(err, 'Failed to create Firebase Auth student account.') };
+          }
+
+          // Auth email already exists — try recovering an orphaned account using WELCOME123 or legacy default password
+          const passwordCandidates = Array.from(
+            new Set([defaultPassword, ...getLegacyKvsrDefaultPasswords(studentId)])
+          );
+          let recoveredUid = '';
+          for (const pw of passwordCandidates) {
+            try {
+              const signCred = await signInWithEmailAndPassword(secondaryAuth, syntheticEmail, pw);
+              if (pw !== defaultPassword) {
+                await updatePassword(signCred.user, defaultPassword);
+              }
+              recoveredUid = signCred.user.uid;
+              break;
+            } catch {
+              // continue trying candidate password
+            }
+          }
+          await signOut(secondaryAuth).catch(() => {});
+
+          if (recoveredUid && !activeUids.has(recoveredUid)) {
+            uid = recoveredUid;
+            break;
+          }
+
+          if (resolved.isExplicitId) {
+            return {
+              error: `Student ID ${studentId} (${syntheticEmail}) already has a personal password in Firebase Auth (Starter Tier cannot auto-overwrite it). Delete that Auth account in Firebase Console -> Authentication -> Users, or leave Student ID blank to auto-assign a new ID.`,
+            };
+          }
+        }
+      }
+
+      if (!uid) {
+        return {
+          error: 'Could not find a free Student ID slot automatically. Enter an unused Student ID or check Firebase Auth users.',
+        };
+      }
     } finally {
       await cleanup();
     }

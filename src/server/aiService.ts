@@ -1,5 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import type { DocTopic, QuestionStage, QuizParams, QuizQuestion } from '../types';
+import { dedupeNonRepeatingQuestions } from '../utils/clanAndAdaptive';
 import { normalizeParsedTopics } from '../utils/docTopics';
 import {
   computeProgressiveStageCounts,
@@ -70,20 +71,32 @@ export function checkAndIncrementAiQuota(
   return { allowed: true, used: used + 1, limit };
 }
 
+function readEnv(name: string): string | undefined {
+  if (typeof process !== 'undefined' && process.env && typeof process.env[name] === 'string') {
+    return process.env[name];
+  }
+  const g = globalThis as Record<string, unknown>;
+  const cfEnv = g.__CF_ENV__ as Record<string, unknown> | undefined;
+  if (cfEnv && typeof cfEnv[name] === 'string') {
+    return cfEnv[name] as string;
+  }
+  return undefined;
+}
+
 function sanitizeApiKey(raw: string | undefined): string {
   return (raw || '').trim().replace(/^['"]|['"]$/g, '').trim();
 }
 
 export function getGoogleApiKey(): string {
-  return sanitizeApiKey(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  return sanitizeApiKey(readEnv('GEMINI_API_KEY') || readEnv('GOOGLE_API_KEY'));
 }
 
 export function getNvidiaNimKey(): string {
-  return sanitizeApiKey(process.env.NVIDIA_NIM_API_KEY || process.env.NVIDIA_API_KEY);
+  return sanitizeApiKey(readEnv('NVIDIA_NIM_API_KEY') || readEnv('NVIDIA_API_KEY'));
 }
 
 export function getOpenRouterKey(): string {
-  return sanitizeApiKey(process.env.OPENROUTER_API_KEY);
+  return sanitizeApiKey(readEnv('OPENROUTER_API_KEY'));
 }
 
 export interface ProviderAvailability {
@@ -94,11 +107,11 @@ export interface ProviderAvailability {
 }
 
 export function getActiveNvidiaTextModel(): string {
-  return (process.env.NVIDIA_NIM_MODEL || DEFAULT_NVIDIA_TEXT_MODELS[0]).trim();
+  return (readEnv('NVIDIA_NIM_MODEL') || DEFAULT_NVIDIA_TEXT_MODELS[0]).trim();
 }
 
 export function getActiveNvidiaVisionModel(): string {
-  return (process.env.NVIDIA_NIM_VISION_MODEL || DEFAULT_NVIDIA_VISION_MODELS[0]).trim();
+  return (readEnv('NVIDIA_NIM_VISION_MODEL') || DEFAULT_NVIDIA_VISION_MODELS[0]).trim();
 }
 
 export function getConfiguredProviderStatus(): {
@@ -119,13 +132,13 @@ export function getConfiguredProviderStatus(): {
     google: hasGoogle,
     openRouter: hasOpenRouter,
     nvidiaNim: hasNvidia,
-    priority: buildProviderOrder(process.env.AI_PROVIDER_PRIORITY, {
+    priority: buildProviderOrder(readEnv('AI_PROVIDER_PRIORITY'), {
       google: hasGoogle,
       openrouter: hasOpenRouter,
       nvidia: hasNvidia,
     }),
     models: {
-      google: (process.env.GEMINI_MODEL || process.env.GOOGLE_GEMINI_MODEL || DEFAULT_GOOGLE_MODELS[0]).trim(),
+      google: (readEnv('GEMINI_MODEL') || readEnv('GOOGLE_GEMINI_MODEL') || DEFAULT_GOOGLE_MODELS[0]).trim(),
       nvidia: getActiveNvidiaTextModel(),
       nvidiaVision: getActiveNvidiaVisionModel(),
     },
@@ -351,10 +364,23 @@ export function validateGeneratedQuestions(
   return enforceProgressiveQuestionOrder(cleaned);
 }
 
+function decodeBase64ToUint8Array(base64: string): Uint8Array {
+  if (typeof atob === 'function') {
+    const cleaned = base64.replace(/\s+/g, '');
+    const binary = atob(cleaned);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  }
+  return Uint8Array.from(Buffer.from(base64, 'base64'));
+}
+
 async function extractPdfTextFromBase64(base64: string): Promise<string> {
   try {
     const { extractText } = await import('unpdf');
-    const bytes = Uint8Array.from(Buffer.from(base64, 'base64'));
+    const bytes = decodeBase64ToUint8Array(base64);
     const result = await extractText(bytes, { mergePages: true });
     const text = Array.isArray(result.text) ? result.text.join('\n') : String(result.text || '');
     return text.trim();
@@ -503,7 +529,7 @@ async function callOpenAiCompatibleEndpoint(params: {
       {
         id: 'file-parser',
         pdf: {
-          engine: process.env.OPENROUTER_PDF_ENGINE || 'pdf-text',
+          engine: readEnv('OPENROUTER_PDF_ENGINE') || 'pdf-text',
         },
       },
     ];
@@ -516,7 +542,11 @@ async function callOpenAiCompatibleEndpoint(params: {
   };
 
   if (provider === 'openrouter') {
-    headers['HTTP-Referer'] = process.env.APP_URL || process.env.URL || 'https://kvsr-happy-learn.netlify.app';
+    headers['HTTP-Referer'] =
+      readEnv('APP_URL') ||
+      readEnv('CF_PAGES_URL') ||
+      readEnv('URL') ||
+      'https://kvsr-happy-learn.pages.dev';
     headers['X-Title'] = 'KVSR HAPpy LEARN';
   }
 
@@ -589,15 +619,15 @@ async function callOpenAiCompatibleEndpoint(params: {
 
 function getModelsForProvider(provider: AiProviderName, hasImageOrPdf: boolean): string[] {
   if (provider === 'google') {
-    const custom = process.env.GEMINI_MODEL || process.env.GOOGLE_GEMINI_MODEL;
+    const custom = readEnv('GEMINI_MODEL') || readEnv('GOOGLE_GEMINI_MODEL');
     return Array.from(new Set([custom, ...DEFAULT_GOOGLE_MODELS].filter((m): m is string => Boolean(m && m.trim()))));
   }
   if (provider === 'nvidia') {
-    const custom = hasImageOrPdf ? process.env.NVIDIA_NIM_VISION_MODEL : process.env.NVIDIA_NIM_MODEL;
+    const custom = hasImageOrPdf ? readEnv('NVIDIA_NIM_VISION_MODEL') : readEnv('NVIDIA_NIM_MODEL');
     const defaults = hasImageOrPdf ? DEFAULT_NVIDIA_VISION_MODELS : DEFAULT_NVIDIA_TEXT_MODELS;
     return Array.from(new Set([custom, ...defaults].filter((m): m is string => Boolean(m && m.trim()))));
   }
-  const custom = hasImageOrPdf ? process.env.OPENROUTER_VISION_MODEL : process.env.OPENROUTER_MODEL;
+  const custom = hasImageOrPdf ? readEnv('OPENROUTER_VISION_MODEL') : readEnv('OPENROUTER_MODEL');
   const defaults = hasImageOrPdf ? DEFAULT_OPENROUTER_VISION_MODELS : DEFAULT_OPENROUTER_TEXT_MODELS;
   return Array.from(new Set([custom, ...defaults].filter((m): m is string => Boolean(m && m.trim()))));
 }
@@ -645,7 +675,7 @@ export async function runAiCompletionWithFallback(
 
   const needsVision = Boolean(options.imageFile?.base64);
   const hasBinaryPdf = Boolean(options.pdfFile?.base64);
-  const providerOrder = buildProviderOrder(overrides?.priorityEnv ?? process.env.AI_PROVIDER_PRIORITY, {
+  const providerOrder = buildProviderOrder(overrides?.priorityEnv ?? readEnv('AI_PROVIDER_PRIORITY'), {
     google: hasGoogle,
     openrouter: hasOpenRouter,
     nvidia: hasNvidia,
@@ -1037,6 +1067,8 @@ export async function handleGenerateQuiz(rawBody: unknown): Promise<ApiResponseP
       targetDifficulty: 'Easy' | 'Medium' | 'Hard';
       questionCount: number;
       missedConcepts?: string[];
+      acedCount?: number;
+      targetBloom?: string;
     }>;
   };
 
@@ -1073,7 +1105,7 @@ export async function handleGenerateQuiz(rawBody: unknown): Promise<ApiResponseP
   const allowedTypesStr = (params.questionTypes?.length ? params.questionTypes : ['Match the following', 'Fill in the blank', 'True/False']).join(', ');
   const stageCounts = computeProgressiveStageCounts(count);
   const cleanedExclusions = Array.isArray(excludeQuestions)
-    ? excludeQuestions.map((q) => String(q).trim()).filter(Boolean).slice(0, 60)
+    ? excludeQuestions.map((q) => String(q).trim()).filter(Boolean).slice(0, 120)
     : [];
   const cleanedAdaptiveTargets = Array.isArray(adaptiveTargets)
     ? adaptiveTargets.filter((t) => t && typeof t.topic === 'string' && Number(t.questionCount) > 0).slice(0, 12)
@@ -1092,19 +1124,19 @@ Do NOT repeat, reword, or closely paraphrase ANY of these previously asked quest
 
   const adaptiveBlock =
     cleanedAdaptiveTargets.length > 0
-      ? `\nADAPTIVE DIFFICULTY CALIBRATION BASED ON PREVIOUS ATTEMPT:
+      ? `\nADAPTIVE DIFFICULTY CALIBRATION BASED ON PREVIOUS ATTEMPTS:
 Follow these exact section-by-section rules:
 ${cleanedAdaptiveTargets
   .map((t, idx) =>
     t.action === 'reinforce_same'
       ? `${idx + 1}. [WRONG ON PREVIOUS QUIZ — KEEP SAME DIFFICULTY "${t.targetDifficulty}"] Topic "${t.topic}": Generate ~${t.questionCount} DIFFERENT, non-repeating question(s) at difficulty "${t.targetDifficulty}" (same difficulty level, fresh scenario/angle).${t.missedConcepts?.length ? ` Avoid repeating missed prompts like: ${t.missedConcepts.join(' | ')}` : ''}`
-      : `${idx + 1}. [CORRECT ON PREVIOUS QUIZ — SLIGHTLY INCREASE DIFFICULTY "${t.previousDifficulty}" -> "${t.targetDifficulty}"] Topic "${t.topic}": Generate ~${t.questionCount} fresh question(s) at higher difficulty "${t.targetDifficulty}" to push mastery further.`
+      : `${idx + 1}. [${t.acedCount && t.acedCount >= 2 ? `ACED ${t.acedCount}x BEFORE — STRICTLY ESCALATE` : 'ACED ON PREVIOUS QUIZ — INCREASE DIFFICULTY'} "${t.previousDifficulty}" -> "${t.targetDifficulty}"${t.targetBloom ? ` & USE BLOOM LEVEL "${t.targetBloom}"` : ''}] Topic "${t.topic}": Generate ~${t.questionCount} fresh, non-repeating question(s) strictly at difficulty "${t.targetDifficulty}"${t.targetBloom ? ` (Bloom: ${t.targetBloom})` : ''} to test deeper mastery.`
   )
   .join('\n')}\n`
       : '';
 
-  const userPrompt = `Generate exactly ${count} high-quality questions grounded in the provided study material (Attempt #${attemptNo}).
-${exclusionBlock}${adaptiveBlock}
+  const buildUserPrompt = (extraExcludeHint = '') => `Generate exactly ${count} high-quality questions grounded in the provided study material (Attempt #${attemptNo}).
+${exclusionBlock}${extraExcludeHint}${adaptiveBlock}
 MANDATORY 3-STAGE PROGRESSIVE QUESTION ORDER & BLOOM'S TAXONOMY EVALUATION (apply regardless of target difficulty "${params.difficulty}"):
 1. First ${stageCounts.understanding} question(s) — stage: "Understanding" (Bloom levels: Remember / Understand):
    Design conceptual comprehension questions that only students who truly understood the underlying mechanism/concept of the topic can answer (avoid trivial keyword guessing).
@@ -1155,14 +1187,26 @@ ${prepared.combinedText.slice(0, 30000)}`;
 
   const temp = cleanedExclusions.length > 0 || attemptNo > 1 ? 0.55 : 0.35;
   let lastError = 'Invalid quiz JSON returned.';
+  let attemptSeenExclusions = [...cleanedExclusions];
+  let bestCollected: QuizQuestion[] = [];
+  let bestMeta: { title?: string; provider?: AiProviderName; model?: string } = {};
+
   for (let attempt = 0; attempt < 2; attempt++) {
+    const extraHint =
+      attempt > 0 && attemptSeenExclusions.length > cleanedExclusions.length
+        ? `\nCRITICAL RETRY CORRECTION: Your previous output repeated already-asked questions. Generate 100% NEW stems and do NOT output any of these stems either:\n${attemptSeenExclusions
+            .slice(cleanedExclusions.length)
+            .map((q, i) => `- ${q}`)
+            .join('\n')}\n`
+        : '';
+
     try {
       const completion = await runAiCompletion({
         systemPrompt,
-        userPrompt,
+        userPrompt: buildUserPrompt(extraHint),
         jsonMode: true,
         maxTokens: 6000,
-        temperature: attempt === 0 ? temp : 0.25,
+        temperature: attempt === 0 ? temp : 0.65,
         imageFile: prepared.imageFile,
         pdfFile: prepared.pdfFile,
         validateResponse: (text) => {
@@ -1176,21 +1220,52 @@ ${prepared.combinedText.slice(0, 30000)}`;
       const parsed = extractJsonObject<{ title?: string; questions?: unknown }>(completion.text);
       const validated = validateGeneratedQuestions(parsed.questions, params);
       if (validated && validated.length > 0) {
-        return {
-          status: 200,
-          body: {
-            title: parsed.title?.trim() || `${params.subject || 'Study'} — ${params.chapter || 'Quiz'}`,
-            questions: validated,
-            quota,
-            provider: completion.provider,
-            model: completion.model,
-          },
+        const uniqueNew = dedupeNonRepeatingQuestions(validated, attemptSeenExclusions);
+        bestCollected = enforceProgressiveQuestionOrder([...bestCollected, ...uniqueNew]);
+        bestMeta = {
+          title: parsed.title?.trim() || bestMeta.title,
+          provider: completion.provider,
+          model: completion.model,
         };
+
+        if (bestCollected.length >= Math.min(count, validated.length)) {
+          return {
+            status: 200,
+            body: {
+              title: bestMeta.title || `${params.subject || 'Study'} — ${params.chapter || 'Quiz'}`,
+              questions: bestCollected.slice(0, count),
+              quota,
+              provider: bestMeta.provider,
+              model: bestMeta.model,
+            },
+          };
+        }
+
+        // Record all returned stems so the second pass cannot repeat them
+        attemptSeenExclusions = Array.from(
+          new Set([...attemptSeenExclusions, ...validated.map((q) => q.question)])
+        ).slice(0, 140);
+        if (attempt === 0) {
+          continue;
+        }
       }
       lastError = 'Generated questions failed schema validation.';
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
     }
+  }
+
+  if (bestCollected.length > 0) {
+    return {
+      status: 200,
+      body: {
+        title: bestMeta.title || `${params.subject || 'Study'} — ${params.chapter || 'Quiz'}`,
+        questions: bestCollected.slice(0, count),
+        quota,
+        provider: bestMeta.provider,
+        model: bestMeta.model,
+      },
+    };
   }
 
   return { status: 502, body: { error: `Quiz generation failed: ${lastError}` } };
