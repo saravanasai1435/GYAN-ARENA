@@ -94,7 +94,8 @@ import {
 } from './clanAndAdaptive';
 import { looksLikeHtmlResponse, parseJsonResponseSafe, toNetlifyFunctionFallbackUrl } from './safeJson';
 import netlifyApiHandler from '../../netlify/functions/api';
-import { handleCloudflareApiRequest } from '../../functions/api/[[route]]';
+import { handleCloudflareApiRequest } from '../server/cloudflareApi';
+import workerEntry from '../worker';
 import {
   ALL_HAP_CURATED_QUESTIONS,
   HAP_CHAPTER_SEEDS,
@@ -3007,28 +3008,54 @@ test('Non-repeating questions never repeat across 4+ retakes, reject AI repeats,
   assert.equal(decideAdaptiveDifficulty(priorAttempts.slice(0, 2)), 'Hard');
 });
 
-test('Cloudflare Pages Functions API handler and deployment assets are configured cleanly', async () => {
+test('Cloudflare Workers + Static Assets entrypoint and API handler are configured cleanly', async () => {
   const wranglerRaw = fs.readFileSync(path.resolve(process.cwd(), 'wrangler.toml'), 'utf8');
-  assert.match(wranglerRaw, /pages_build_output_dir\s*=\s*"dist"/);
+  assert.match(wranglerRaw, /main\s*=\s*"\.\/src\/worker\.ts"/);
+  assert.match(wranglerRaw, /\[assets\]/);
+  assert.match(wranglerRaw, /directory\s*=\s*"\.\/dist"/);
+  assert.match(wranglerRaw, /binding\s*=\s*"ASSETS"/);
+  assert.match(wranglerRaw, /run_worker_first\s*=\s*\["\/api\/\*"\]/);
   assert.match(wranglerRaw, /compatibility_flags\s*=\s*\["nodejs_compat"\]/);
-
-  const routesRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/_routes.json'), 'utf8');
-  const routesJson = JSON.parse(routesRaw) as { version: number; include: string[] };
-  assert.equal(routesJson.version, 1);
-  assert.equal(routesJson.include.includes('/api/*'), true);
+  assert.equal(wranglerRaw.includes('pages_build_output_dir'), false);
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), 'public/_routes.json')), false);
+  assert.equal(fs.existsSync(path.resolve(process.cwd(), 'functions')), false);
 
   const headersRaw = fs.readFileSync(path.resolve(process.cwd(), 'public/_headers'), 'utf8');
   assert.match(headersRaw, /X-Content-Type-Options:\s*nosniff/);
 
+  // 0) Worker fetch delegates /api/* to API handler and UI routes to ASSETS binding
+  let assetsFetchCalls = 0;
+  const assetRes = await workerEntry.fetch(
+    new Request('https://kvsr-happy-learn.workers.dev/dashboard', { method: 'GET' }),
+    {
+      ASSETS: {
+        fetch: async () => {
+          assetsFetchCalls += 1;
+          return new Response('<html>SPA</html>', { status: 200 });
+        },
+      },
+    }
+  );
+  assert.equal(assetRes.status, 200);
+  assert.equal(assetsFetchCalls, 1);
+
+  const workerHealthRes = await workerEntry.fetch(
+    new Request('https://kvsr-happy-learn.workers.dev/api/health', { method: 'GET' }),
+    { AI_PROVIDER_PRIORITY: 'google,openrouter,nvidia' }
+  );
+  assert.equal(workerHealthRes.status, 200);
+  const workerHealthJson = (await workerHealthRes.json()) as { ok: boolean };
+  assert.equal(workerHealthJson.ok, true);
+
   // 1) GET /api/health bridges Cloudflare env cleanly
   const healthRes = await handleCloudflareApiRequest(
-    new Request('https://kvsr-happy-learn.pages.dev/api/health', { method: 'GET' }),
+    new Request('https://kvsr-happy-learn.workers.dev/api/health', { method: 'GET' }),
     { AI_PROVIDER_PRIORITY: 'google,openrouter,nvidia' }
   );
   assert.equal(healthRes.status, 200);
   const healthJson = (await healthRes.json()) as { ok: boolean; runtime: string };
   assert.equal(healthJson.ok, true);
-  assert.equal(healthJson.runtime, 'cloudflare-pages-function');
+  assert.equal(healthJson.runtime, 'cloudflare-worker');
 
   // 2) OPTIONS returns 204 CORS preflight
   const corsRes = await handleCloudflareApiRequest(

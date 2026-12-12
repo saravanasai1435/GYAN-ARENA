@@ -8,9 +8,9 @@ import {
   handleSummarize,
   handleTestAllProviders,
   handleTestNvidiaModels,
-} from '../../src/server/aiService';
+} from './aiService';
 
-export interface CloudflarePagesEnv {
+export interface CloudflareWorkerEnv {
   GEMINI_API_KEY?: string;
   GOOGLE_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
@@ -26,15 +26,10 @@ export interface CloudflarePagesEnv {
   NVIDIA_NIM_VISION_MODEL?: string;
   APP_URL?: string;
   CF_PAGES_URL?: string;
+  ASSETS?: {
+    fetch: (request: Request | string) => Promise<Response>;
+  };
   [key: string]: unknown;
-}
-
-export interface CloudflarePagesContext {
-  request: Request;
-  env: CloudflarePagesEnv;
-  params?: Record<string, string | string[]>;
-  waitUntil?: (promise: Promise<unknown>) => void;
-  next?: () => Promise<Response>;
 }
 
 const CORS_HEADERS: Record<string, string> = {
@@ -55,7 +50,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 function resolveApiRoute(req: Request): string {
   try {
-    const pathname = new URL(req.url, 'https://kvsr-happy-learn.pages.dev').pathname;
+    const pathname = new URL(req.url, 'https://kvsr-happy-learn.workers.dev').pathname;
     const stripped = pathname.replace(/^\/api/, '').replace(/\/+$/, '');
     return stripped || '';
   } catch {
@@ -63,7 +58,7 @@ function resolveApiRoute(req: Request): string {
   }
 }
 
-function bridgeCloudflareEnv(env?: CloudflarePagesEnv): void {
+function bridgeCloudflareEnv(env?: CloudflareWorkerEnv): void {
   if (!env) return;
   const g = globalThis as Record<string, unknown>;
   g.__CF_ENV__ = env;
@@ -82,7 +77,7 @@ function bridgeCloudflareEnv(env?: CloudflarePagesEnv): void {
 
 export async function handleCloudflareApiRequest(
   req: Request,
-  env?: CloudflarePagesEnv
+  env?: CloudflareWorkerEnv
 ): Promise<Response> {
   try {
     bridgeCloudflareEnv(env);
@@ -97,7 +92,7 @@ export async function handleCloudflareApiRequest(
       return jsonResponse(
         {
           ok: true,
-          runtime: 'cloudflare-pages-function',
+          runtime: 'cloudflare-worker',
           providers: getConfiguredProviderStatus(),
           time: new Date().toISOString(),
         },
@@ -115,7 +110,7 @@ export async function handleCloudflareApiRequest(
       return jsonResponse(result.body, result.status);
     }
 
-    // Handle Battle Room REST endpoints gracefully on edge deployment (WebSockets require Node.js runtime or Durable Objects)
+    // Handle Battle Room REST endpoints gracefully on edge deployment (WebSockets require Node.js server or Durable Objects)
     if (route === '/battle/rooms' && req.method === 'GET') {
       return jsonResponse(
         {
@@ -176,13 +171,9 @@ export async function handleCloudflareApiRequest(
   } catch (err) {
     return jsonResponse(
       {
-        error: err instanceof Error ? err.message : 'Cloudflare Pages API error.',
+        error: err instanceof Error ? err.message : 'Cloudflare Worker API error.',
       },
       500
     );
   }
-}
-
-export async function onRequest(context: CloudflarePagesContext): Promise<Response> {
-  return handleCloudflareApiRequest(context.request, context.env);
 }

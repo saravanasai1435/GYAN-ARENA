@@ -1,14 +1,20 @@
-# Cloudflare Pages configuration for KVSR HAPpy LEARN
-# Deploy with: npm run build && npx wrangler pages deploy dist
-# Set secret API keys in Cloudflare Dashboard (Settings -> Environment variables) or via CLI:
-#   npx wrangler pages secret put GEMINI_API_KEY
-#   npx wrangler pages secret put OPENROUTER_API_KEY
-#   npx wrangler pages secret put NVIDIA_NIM_API_KEY
+# Cloudflare Workers + Static Assets configuration for KVSR HAPpy LEARN
+# Deploy command (Cloudflare Workers Builds / CLI): npm run build && npx wrangler deploy
+# Set secret API keys in Cloudflare Dashboard (Settings -> Variables and Secrets) or via CLI:
+#   npx wrangler secret put GEMINI_API_KEY
+#   npx wrangler secret put OPENROUTER_API_KEY
+#   npx wrangler secret put NVIDIA_NIM_API_KEY
 
 name = "kvsr-happy-learn"
-pages_build_output_dir = "dist"
+main = "./src/worker.ts"
 compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
 
 [vars]
 AI_PROVIDER_PRIORITY = "google,openrouter,nvidia"
